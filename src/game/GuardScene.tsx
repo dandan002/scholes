@@ -1,5 +1,4 @@
-import { useFrame, useThree } from "@react-three/fiber";
-import type { CameraControls } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
 import { useSpots } from "./models";
@@ -31,7 +30,6 @@ function walk(o: Object3D, lift: number, from: Vector3, to: Vector3, k: number, 
 /** Be rude to the Minister and two guards throw you across the hall. */
 export function GuardScene() {
   const spot = useSpots();
-  const controls = useThree((s) => s.controls) as CameraControls | null;
   const time = useRef(-1);
   const step = useRef(0);
   const from = useRef(new Vector3());
@@ -57,8 +55,8 @@ export function GuardScene() {
       from.current.copy(player.group.position);
       player.resetLinVel();
       setClips({ minister: "point", player: "walk", guard_a: "walk", guard_b: "walk" });
-      void controls?.rotateTo(0.75, 1.2, true);
-      void controls?.dollyTo(5.5, true);
+      void stage.camera?.rotateTo(0.3, 1.15, true);
+      void stage.camera?.dollyTo(6.5, true);
     }
     const t = (time.current += Math.min(dt, 0.1));
     const { judged, guards } = marks;

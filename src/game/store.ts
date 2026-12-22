@@ -1,4 +1,5 @@
 import { characterStatus, useJoystickStore, type BVHEcctrlApi } from "bvhecctrl";
+import type { CameraControlsImpl } from "@react-three/drei";
 import type { Object3D } from "three";
 import { create } from "zustand";
 import { STATIONS, type Choice, type StationId } from "./script";
@@ -54,8 +55,13 @@ export const useGame = create<Game>((set, get) => ({
 }));
 
 /** Live objects that scenes move directly, outside React. */
-export const stage: { player: BVHEcctrlApi | null; actors: Record<string, Object3D> } = {
+export const stage: {
+  player: BVHEcctrlApi | null;
+  camera: CameraControlsImpl | null;
+  actors: Record<string, Object3D>;
+} = {
   player: null,
+  camera: null,
   actors: {},
 };
 

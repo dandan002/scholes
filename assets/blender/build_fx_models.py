@@ -379,6 +379,12 @@ STEP = P(leg_L=(-32, 0, 0), leg_R=(28, 0, 0), shin_L=(4, 0, 0), shin_R=(14, 0, 0
          spine=(4, 0, -5), hips_AT=(0, 0, -.045))
 PASS = P(leg_L=(2, 0, 0), leg_R=(-14, 0, 0), shin_R=(48, 0, 0), spine=(4, 0, 0),
          arm_L=(2, -4, 0), arm_R=(-2, 4, 0), hips_AT=(0, 0, .01))
+RUN_STEP = P(leg_L=(-52, 0, 0), leg_R=(38, 0, 0), shin_L=(18, 0, 0), shin_R=(42, 0, 0),
+             arm_L=(48, -6, 0), arm_R=(-48, 6, 0), forearm_L=(-70, 0, 0), forearm_R=(-85, 0, 0),
+             spine=(15, 0, -9), head=(-9, 0, 5), hips_AT=(0, 0, -.03))
+RUN_PASS = P(leg_L=(-6, 0, 0), leg_R=(-26, 0, 0), shin_L=(12, 0, 0), shin_R=(88, 0, 0),
+             arm_L=(4, -8, 0), arm_R=(-4, 8, 0), forearm_L=(-78, 0, 0), forearm_R=(-78, 0, 0),
+             spine=(13, 0, 0), head=(-8, 0, 0), hips_AT=(0, 0, .05))
 LYING = P(root=(-90, 0, 0), root_AT=(0, .55, .23), arm_L=(-10, -62, 0), arm_R=(-10, 62, 0),
           leg_L=(-6, -12, 0), leg_R=(-14, 10, 0), shin_R=(24, 0, 0), head=(4, 0, 14))
 
@@ -386,6 +392,8 @@ CLIPS = {
     "idle": [(0, P()), (30, P(spine=(2.5, 0, 0), head=(-2, 0, 0), arm_L=(0, -7, 0), arm_R=(0, 7, 0),
                               hips_AT=(0, 0, -.008))), (60, P())],
     "walk": [(0, STEP), (6, PASS), (12, mirror(STEP)), (18, mirror(PASS)), (24, STEP)],
+    # Same rhythm as "walk" (left, right, left), so the game can blend between them.
+    "run": [(0, RUN_STEP), (5, RUN_PASS), (10, mirror(RUN_STEP)), (15, mirror(RUN_PASS)), (20, RUN_STEP)],
     "talk": [(0, P(forearm_L=(-45, 0, 0), arm_L=(-15, -6, 0))),
              (12, P(forearm_L=(-85, 0, 0), arm_L=(-30, -16, 0), head=(5, 0, 6), spine=(2, 0, 0))),
              (24, P(forearm_L=(-55, 0, 0), arm_L=(-20, -28, 0), head=(-3, 0, -5))),

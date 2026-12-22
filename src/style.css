@@ -54,3 +54,13 @@ progress { appearance: none; width: 220px; height: 8px; border: 0; border-radius
 progress::-webkit-progress-bar { background: #443952; }
 progress::-webkit-progress-value { background: var(--gold); }
 progress::-moz-progress-bar { background: var(--gold); }
+
+.stick {
+  position: fixed; z-index: 10; width: 172px; height: 172px; display: grid; place-items: center; touch-action: none;
+  left: max(8px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom));
+}
+.stick > * { grid-area: 1 / 1; border-radius: 50%; pointer-events: none; }
+.ring { border: 2px solid rgb(239 221 176 / .4); transition: background .15s, border-color .15s; }
+.ring.walk { background: rgb(239 221 176 / .22); border-color: rgb(239 221 176 / .7); }
+.running .ring.run { background: rgb(227 174 60 / .25); border-color: var(--gold); }
+.knob { width: 52px; height: 52px; background: var(--gold); box-shadow: 0 3px 0 rgb(0 0 0 / .3); }

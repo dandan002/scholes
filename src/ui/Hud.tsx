@@ -1,8 +1,8 @@
 import { useProgress } from "@react-three/drei";
-import { Joystick } from "bvhecctrl";
 import { useEffect, useState } from "react";
 import { STATIONS } from "../game/script";
 import { useGame } from "../game/store";
+import { Joystick } from "./Joystick";
 
 const touch = matchMedia("(pointer: coarse)").matches;
 
@@ -63,14 +63,10 @@ export function Hud() {
   return (
     <>
       {free && !moved && (
-        <p className="hint">{touch ? "Left thumb walks. Drag to look." : "WASD to walk, Shift to run, drag to look."}</p>
+        <p className="hint">{touch ? "Left thumb walks. Push past the ring to run." : "WASD to walk, hold Shift to run, drag to look."}</p>
       )}
       {touch && free && (
-        <Joystick
-          joystickWrapperStyle={{ left: "max(16px, env(safe-area-inset-left))", bottom: "max(20px, env(safe-area-inset-bottom))", touchAction: "none" }}
-          joystickBaseStyle={{ background: "rgba(239, 221, 176, .22)", border: "2px solid rgba(239, 221, 176, .55)" }}
-          joystickKnobStyle={{ background: "#e3ae3c" }}
-        />
+        <Joystick />
       )}
       {free && near && (
         <button className="act" onClick={() => useGame.getState().open(near)}>
