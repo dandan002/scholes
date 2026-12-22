@@ -7,6 +7,7 @@ import {
 } from "three";
 import { Board } from "./Board";
 import { DayAtDesk } from "./DayAtDesk";
+import { Classroom } from "./Classroom";
 import { GuardScene } from "./GuardScene";
 import { useModel, useSpots } from "./models";
 import { useGame } from "./store";
@@ -81,6 +82,7 @@ export function Hall() {
       <Projection />
       <Board />
       <DayAtDesk />
+      <Classroom />
       <GuardScene />
     </>
   );
@@ -90,6 +92,7 @@ export function Hall() {
 function Projection() {
   const { position } = useSpots("hall")("projection");
   const ref = useRef<Group>(null);
+  const teaching = useGame((s) => s.lesson !== null);
   const curve = useMemo(() => new CatmullRomCurve3(
     Array.from({ length: 25 }, (_, i) => {
       const x = (i - 12) / 12;
@@ -102,7 +105,7 @@ function Projection() {
     ref.current.position.y = position.y + 0.25 + Math.sin(clock.elapsedTime * 1.4) * 0.04;
   });
   return (
-    <group ref={ref} position={position}>
+    <group ref={ref} position={position} visible={!teaching}>
       <mesh>
         <tubeGeometry args={[curve, 48, 0.014, 6]} />
         <meshBasicMaterial color="#7fe6f0" />

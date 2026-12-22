@@ -4,7 +4,7 @@ import type { Progress, ShopId } from "./progress";
 import type { Who } from "./market";
 
 export type Place = "town" | "hall";
-export interface Choice { label: string; reply: string; guards?: boolean }
+export interface Choice { label: string; reply?: string; guards?: boolean; lesson?: boolean }   // no reply: just goodbye
 export interface Station {
   place: Place;
   name: string;
@@ -24,12 +24,12 @@ export const STATIONS: Record<StationId, Station> = {
   pip: {
     place: "town", name: "Pip, the courier", action: "Talk to Pip", model: "courier", at: "pip",
     lines: (p) => (!p.advance ? [
-      "You're the new apprentice! I'm Pip. I carry the prices, you'll be making them.",
-      "Here's 10 gold, an advance on your wages. Buy yourself a pie before you start. Follow the orange stripes.",
-      "Then head into the Royal Trading House, the big one with the columns. The wizard's expecting you.",
+      "Hello! You must be the new apprentice. I'm Pip.",
+      "Here's 10 gold to get you started. Gold is your pay, and every shop in town takes it.",
+      "Try it out: buy a pie from Gus, at the stall with orange stripes. The gold arrow always points where to go next.",
     ] : [
-      `A Crown costs ${p.spot} Dinar this morning. That's straight from the exchange.`,
-      p.days === 0 ? "The wizard's waiting inside. He'll explain what to do with it." : "There's always another customer. Open your desk whenever you like.",
+      `This morning, one Crown costs ${p.spot} Dinar.`,
+      p.days === 0 ? "No idea what that means? Don't worry. Aldwin the wizard explains it all, inside the Trading House." : "There's always another customer. Open your desk whenever you like.",
     ]),
   },
   hatter: { place: "town", name: "Odette, the hatter", action: "Browse hats", model: "hatter", at: "hatter", shop: "hatter", reach: 2.7 },
@@ -42,27 +42,21 @@ export const STATIONS: Record<StationId, Station> = {
   },
   wizard: {
     place: "hall", name: "Aldwin, the wizard", action: "Ask the wizard", model: "wizard", at: "wizard",
-    lines: (p) => (p.days === 0 ? [
-      "Ah, a fresh mind. We trade money for other money here. That is all it is.",
-      "Each land has its own coin. Ours is the Crown. Veshara, in the desert, uses the Dinar.",
-      `What one coin costs in another, right now, is called spot. A Crown costs ${p.spot} Dinar today, so spot is ${p.spot}.`,
-      "Customers come to buy Crowns or sell them. Buy for a little less than spot, sell for a little more, and the House earns the difference.",
-      "Too greedy and they walk away. Too generous and you'll meet the guards. Off to your desk, then.",
-    ] : [
-      `Spot is ${p.spot} this morning. Keep your prices close to it, one on each side.`,
-      "If you end the day holding Crowns, you want them to get dearer. If you owe them, you want them cheaper. That is what your board shows.",
-      "One day I'll show you how to trade the right to buy, without having to. But not today.",
-    ]),
+    lines: (p) => [
+      p.days < 2 ? `One Crown costs ${p.spot} Dinar today. Stay within 3 of that, on the side that earns.`
+        : `One Crown costs ${p.spot} Dinar today. If you end the day owing Crowns, hope they get cheaper. If you're holding some, hope they don't.`,
+    ],
+    choices: [{ label: "Thank you, Aldwin." }, { label: "Can you show me the lesson again?", lesson: true }],
   },
   client: {
     place: "hall", name: "Samira, a spice merchant", action: "Greet the merchant", model: "merchant", at: "client",
     lines: [
-      "I sell pepper in Veshara, so I'm paid in Dinar. But my home is here, and here I need Crowns.",
-      "Open your desk and I'll be one of your first customers.",
+      "I sell pepper in Veshara, where they pay me in Dinar. But my bills are here, and here I need Crowns.",
+      "So I come to you to swap them. See you at your desk!",
     ],
   },
   desk: { place: "hall", name: "Your desk", action: "Open your desk", at: "desk",
-    lines: ["You sit down, pick up the quill, and realise you don't know what a price is. Best ask the wizard first."] },
+    lines: ["You sit down and pick up the quill. Now what? Best ask the wizard first. He's across the hall, by the glowing table."] },
   minister: {
     place: "hall", name: "Lord Tallis, Finance Minister", action: "Face the Minister", model: "minister", at: "minister",
     lines: ["I read every price that leaves this hall. Every one."],
@@ -92,22 +86,22 @@ export const CUSTOMERS: Record<Who, { name: string; model: string }> = {
 /** The tutorial. Each step ends when its event happens, wherever the player is. */
 export type StepEvent = "met_pip" | "bought" | "entered" | "met_wizard" | "traded" | "spent_wages";
 export const STEPS: { text: string; target: StationId; until: StepEvent }[] = [
-  { text: "Cross the bridge and find Pip", target: "pip", until: "met_pip" },
-  { text: "Buy a pie at the orange stall", target: "baker", until: "bought" },
+  { text: "Cross the bridge to Pip", target: "pip", until: "met_pip" },
+  { text: "Buy a pie from Gus", target: "baker", until: "bought" },
   { text: "Go into the Trading House", target: "house_door", until: "entered" },
-  { text: "Ask the wizard how prices work", target: "wizard", until: "met_wizard" },
-  { text: "Open your desk", target: "desk", until: "traded" },
-  { text: "Spend your wages in town", target: "hatter", until: "spent_wages" },
+  { text: "Learn the job from the wizard", target: "wizard", until: "met_wizard" },
+  { text: "Sit down at your desk", target: "desk", until: "traded" },
+  { text: "Spend your gold in town", target: "hatter", until: "spent_wages" },
 ];
 
 // ---- the opening film. Positions are x, y (up), z in metres; z grows towards the gate.
 type P3 = [number, number, number];
-export interface FilmShot { place: Place; seconds: number; eye: [P3, P3]; at: [P3, P3]; text: string; title?: boolean; thrown?: boolean }
+export interface FilmShot { place: Place; seconds: number; eye: [P3, P3]; at: [P3, P3]; text: string; title?: boolean; thrown?: boolean; figure?: "coins" | "swap" }
 export const FILM: FilmShot[] = [
-  { place: "town", seconds: 6, eye: [[-34, 5, 40], [-10, 24, 34]], at: [[0, 9, -10], [-5, 13, -50]], title: true, text: "Aurelia, the richest city in the Empire." },
-  { place: "town", seconds: 5, eye: [[3.6, 2.6, 6.4], [4.2, 2.3, 2.6]], at: [[-5, 1.6, -3], [-6.5, 1.6, -3.2]], text: "People come from every corner of it to buy and sell." },
-  { place: "hall", seconds: 6, eye: [[-5, 2.6, 0.6], [5, 2.6, 0.6]], at: [[-5, 2.7, -6], [5, 2.7, -6]], text: "Four lands, four coins. What each one is worth changes every day." },
-  { place: "hall", seconds: 5, eye: [[-3.1, 1.9, -1.5], [-3.6, 1.6, -0.9]], at: [[-4.6, 1.2, 1], [-4.6, 1.3, 1]], text: "Need another land's coin? The Royal Trading House will name you a price." },
-  { place: "hall", seconds: 7, eye: [[5, 2.7, 3.2], [4.4, 2.3, 4.6]], at: [[0, 1, -0.8], [0, 0.5, 2.3]], thrown: true, text: "The last apprentice named a bad one." },
-  { place: "town", seconds: 5, eye: [[2.4, 1.5, 20.2], [0, 2.5, 28.8]], at: [[0, 1.2, 23.5], [0, 1.95, 23.5]], text: "You're the new apprentice. Good luck." },
+  { place: "town", seconds: 6, eye: [[-34, 5, 40], [-10, 24, 34]], at: [[0, 9, -10], [-5, 13, -50]], title: true, text: "This is Aurelia. Here, people pay with gold coins called Crowns." },
+  { place: "town", seconds: 7, eye: [[-0.6, 2.5, 5.6], [-1.9, 2.3, 2.6]], at: [[-7, 1.5, -3], [-7.4, 1.5, -3.2]], figure: "coins", text: "Other lands have coins of their own. So travellers need to swap one kind for another." },
+  { place: "hall", seconds: 7, eye: [[-4.6, 2.7, -2.6], [4.6, 2.7, -2.6]], at: [[-4.6, 2.5, -6], [4.6, 2.5, -6]], figure: "swap", text: "How many for one Crown? That's the price, and it changes every day." },
+  { place: "hall", seconds: 5, eye: [[-3.1, 1.9, -1.5], [-3.6, 1.6, -0.9]], at: [[-4.6, 1.2, 1], [-4.6, 1.3, 1]], text: "At the Royal Trading House, an apprentice names the price for each customer." },
+  { place: "hall", seconds: 7, eye: [[5, 2.7, 3.2], [4.4, 2.3, 4.6]], at: [[0, 1, -0.8], [0, 0.5, 2.3]], thrown: true, text: "The last apprentice got it badly wrong." },
+  { place: "town", seconds: 5, eye: [[2.4, 1.5, 20.2], [0, 2.5, 28.8]], at: [[0, 1.2, 23.5], [0, 1.95, 23.5]], text: "You're the new one. Don't worry, there's a wizard to teach you." },
 ];

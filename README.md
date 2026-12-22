@@ -14,7 +14,7 @@ A medieval trading-hall game that teaches FX options, from spot to vanna and vol
 | `src/game/market.ts` | The rules of pricing, with no graphics |
 | `src/game/script.ts` | Dialogue, tutorial steps and the opening film |
 | `src/game/progress.ts` | What gets saved, and what the shops sell |
-| `src/ui/` | Title, panels, shops, joystick |
+| `src/ui/` | Title, lessons, panels, shops, joystick. The teaching pictures are in `figures.tsx` |
 | `src/lib/saves.ts` | Guest play, login and saves |
 | `supabase/migrations/` | Database tables and access rules |
 | `tests/` | Pricing and database rules, and full play-throughs in a browser |

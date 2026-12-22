@@ -1,94 +1,111 @@
-import { useEffect, useState } from "react";
-import { signed } from "../game/Board";
-import { BONUS, WAGES, ladder, night, verdict, type Customer, type Opinion } from "../game/market";
+import { useCallback, useState } from "react";
+import { BONUS, WAGES, night, quote, verdict, type Customer, type Opinion } from "../game/market";
 import { CUSTOMERS } from "../game/script";
 import { answer, collect, morning, nextCustomer, offer, useGame, type DayState } from "../game/store";
+import { BoardLesson, WhatIf, useKnows } from "./Board";
+import { Bars, Gap, Overnight, PriceLine } from "./figures";
 
-const RANGE = 15;
-
-function Price({ label, value, spot, onChange }: { label: string; value: number; spot: number; onChange: (v: number) => void }) {
-  const min = spot - RANGE, max = spot + RANGE;
-  return (
-    <div className="price">
-      <span className="label">{label}</span>
-      <div className="dial">
-        <button aria-label={`${label}: lower`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
-        <output>{value}</output>
-        <button aria-label={`${label}: higher`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
-      </div>
-      <input type="range" aria-label={label} min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-    </div>
-  );
-}
+const COACHED_DAYS = 2;     // coloured price lines, and a warning before a mistake
 
 function Ask({ customer, spot }: { customer: Customer; spot: number }) {
   const [buyAt, setBuyAt] = useState(spot), [sellAt, setSellAt] = useState(spot);
-  const both = customer.kind === "two";
+  const [warning, setWarning] = useState<string | null>(null);
+  const coached = useGame((s) => s.progress.days < COACHED_DAYS);
+  const book = useGame((s) => s.day!.book);
+  const { kind, side, amount, offer: his } = customer;
+  if (kind === "judge") {
+    return (
+      <>
+        <p className="says">“{customer.line}”</p>
+        <Gap spot={spot} price={his!} name="his price" />
+        {customer.tip && <p className="tip"><b>Aldwin:</b> {customer.tip}</p>}
+        <div className="row three">
+          {([["cheap", "Too cheap"], ["fair", "Fair"], ["dear", "Too expensive"]] as [Opinion, string][]).map(([id, text]) =>
+            <button key={id} onClick={() => answer(id)}>{text}</button>)}
+        </div>
+      </>
+    );
+  }
+  const both = kind === "two";
+  const change = (set: (v: number) => void) => (v: number) => { set(v); setWarning(null); };
+  const name = () => {
+    const { grade } = quote(customer, buyAt, sellAt, spot, book);
+    const caution = !coached || warning ? null
+      : both && buyAt > sellAt ? "Your buying price is higher than your selling price. He could sell to you and buy straight back, and you'd pay for it."
+      : grade === "giveaway" || grade === "terrible" ? `A Crown is worth ${spot}. At that price you'd be giving money away${grade === "terrible" ? ", and the guards would hear of it" : ""}.`
+      : grade === "greedy" ? "That's a long way from today's price. They'll probably walk out."
+      : grade === "thin" ? "That's exactly today's price, so you'd earn nothing."
+      : null;
+    if (caution) setWarning(caution);
+    else offer(buyAt, sellAt);
+  };
+  const each = side === "buys" ? sellAt - spot : spot - buyAt;
   return (
     <>
       <p className="says">“{customer.line}”</p>
-      {customer.tip && <p className="tip"><b>Aldwin whispers:</b> {customer.tip}</p>}
-      {customer.kind === "judge" ? (
-        <div className="row">
-          {([["cheap", "Too cheap"], ["fair", "Fair"], ["dear", "Too dear"]] as [Opinion, string][]).map(([id, text]) =>
-            <button key={id} onClick={() => answer(id)}>{text}</button>)}
-        </div>
-      ) : (
+      {customer.tip && !warning && <p className="tip"><b>Aldwin:</b> {customer.tip}</p>}
+      {(both || side === "sells") && <PriceLine side="sells" value={buyAt} spot={spot} zones={coached} label={both ? "I buy at" : "I'll buy at"} onChange={change(setBuyAt)} />}
+      {(both || side === "buys") && <PriceLine side="buys" value={sellAt} spot={spot} zones={coached} label={both ? "I sell at" : "I'll sell at"} onChange={change(setSellAt)} />}
+      {warning ? (
         <>
-          <div className={both ? "prices two" : "prices"}>
-            {(both || customer.side === "sells") && <Price label={both ? "I buy at" : "I'll pay, for each Crown"} value={buyAt} spot={spot} onChange={setBuyAt} />}
-            {(both || customer.side === "buys") && <Price label={both ? "I sell at" : "I'll charge, for each Crown"} value={sellAt} spot={spot} onChange={setSellAt} />}
-          </div>
-          <button className="wide" onClick={() => offer(buyAt, sellAt)}>{both ? "Name both prices" : "Name your price"}</button>
+          <p className="tip"><b>Aldwin:</b> Wait! {warning}</p>
+          <div className="row"><button onClick={() => setWarning(null)}>Let me change it</button><button className="quiet" onClick={() => offer(buyAt, sellAt)}>Say it anyway</button></div>
         </>
+      ) : (
+        <button className="wide" onClick={name}>
+          {both ? `Say “${buyAt} and ${sellAt}”` : `Say “${side === "buys" ? sellAt : buyAt} Dinar each”`}
+          {coached && !both && each > 0 && each <= 3 && <small>{each} × {amount} Crowns = {each * amount} Dinar earned</small>}
+        </button>
       )}
     </>
   );
 }
 
-function Ladder({ day, spot }: { day: DayState; spot: number }) {
-  const now = day.phase === "night" ? spot + day.move : spot;
-  const { crowns } = day.book;
+function Outcome({ day, spot }: { day: DayState; spot: number }) {
+  const customer = day.customers[day.index]!, result = day.result!;
+  const knowsBoard = useKnows("board");
+  const [reading, setReading] = useState(false);
+  const { price, side, traded } = result;
+  const judged = customer.kind === "judge";
+  if (reading && !knowsBoard) return <><h2>What you owe and own</h2><BoardLesson book={day.book} spot={spot} /></>;
+  const gap = price === undefined ? 0 : Math.abs(price - spot);
+  const lesson = !judged && !knowsBoard && day.book.crowns !== 0;
   return (
-    <table className="ladder">
-      <caption>
-        {crowns === 0 ? "You're flat: no Crowns held or owed." : `You ${crowns > 0 ? "hold" : "owe"} ${Math.abs(crowns)} Crowns.`}
-      </caption>
-      <thead><tr><th scope="col">If a Crown costs</th><th scope="col">you make</th></tr></thead>
-      <tbody>
-        {ladder(day.book, spot).map((r) => (
-          <tr key={r.spot} className={r.spot === now ? "now" : undefined}>
-            <td>{r.spot}</td>
-            <td className={r.profit > 0 ? "up" : r.profit < 0 ? "down" : undefined}>{signed(r.profit)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      <header><h2>{result.title}</h2><b className="wage">{WAGES[result.grade] ? <><i className="coin" />+{WAGES[result.grade]} gold</> : "No pay"}</b></header>
+      {judged
+        ? <Gap spot={spot} price={customer.offer!} name="his price" reveal={customer.offer === spot ? "No difference at all" : `${Math.abs(customer.offer! - spot)} Dinar ${customer.offer! > spot ? "more" : "less"} than it's worth`} />
+        : price !== undefined && <Gap spot={spot} price={price} name={side === "buys" ? "you sold at" : "you bought at"}
+            reveal={!traded ? "Too far away" : gap === 0 ? "No gap, so nothing earned" : `${gap} Dinar × ${customer.amount} Crowns = ${gap * customer.amount} ${result.grade === "good" ? "earned" : "lost"}`} />}
+      <p>{result.text}</p>
+      {!judged && knowsBoard && <WhatIf book={day.book} spot={spot} />}
+      <button className="wide" onClick={() => (lesson ? setReading(true) : nextCustomer())}>
+        {lesson ? "What does that do to my board?" : day.index + 1 < day.customers.length ? "Next customer" : "Close the desk"}
+      </button>
+    </>
   );
 }
 
 function Night({ day, spot }: { day: DayState; spot: number }) {
-  const [shown, setShown] = useState(spot);
+  const [settled, setSettled] = useState(false);
+  const done = useCallback(() => setSettled(true), []);
   const { fromPrices, fromMove, total, line } = night(day.book, spot, day.move);
-  const settled = shown === spot + day.move;
-  useEffect(() => {
-    if (settled) return;
-    const t = setTimeout(() => setShown((v) => v + Math.sign(day.move)), 450);
-    return () => clearTimeout(t);
-  }, [shown, settled, day.move]);
   return (
     <>
-      <h2>Night falls</h2>
-      <p>While you sleep, a Crown goes from {spot} to <b className="spin">{shown}</b> Dinar.</p>
+      <h2>{settled ? "Good morning" : "Night falls"}</h2>
+      <Overnight spot={spot} move={day.move} onDone={done} />
       {settled && (
         <>
-          <dl className="sums">
-            <div><dt>From your prices</dt><dd>{signed(fromPrices)}</dd></div>
-            <div><dt>From the move</dt><dd>{signed(fromMove)}</dd></div>
-            <div className="total"><dt>The House made</dt><dd>{signed(total)} Dinar</dd></div>
-          </dl>
-          <p className="tip"><b>Aldwin:</b> {line}</p>
-          <button className="wide" onClick={morning}>Face the Minister</button>
+          <p>{line}</p>
+          <table className="board sums">
+            <caption>What the House made, in Dinar</caption>
+            <tbody><Bars rows={[
+              { name: "Your prices", value: fromPrices },
+              { name: "The price moving", value: fromMove },
+              { name: "Altogether", value: total },
+            ]} /></tbody>
+          </table>
+          <button className="wide" onClick={morning}>See what the Minister thinks</button>
         </>
       )}
     </>
@@ -101,10 +118,11 @@ function Verdict({ day }: { day: DayState }) {
     <>
       <h2>Lord Tallis, Finance Minister</h2>
       <p>{outcome === "praise"
-        ? "I have checked every price. They are... good. I did not expect to say that today."
-        : "Hmph. I've seen worse. Closer to spot next time, and on the right side of it."}</p>
-      <dl className="sums">
-        <div><dt>Wages</dt><dd>{day.earned} gold</dd></div>
+        ? "I have checked every price you named. They are... good. I did not expect to say that today."
+        : "Hmph. I've seen worse. Stay closer to today's price, and on the right side of it."}</p>
+      <p className="tip">He judges the prices you named, not what the market did overnight. That part is luck.</p>
+      <dl className="pay">
+        <div><dt>Your pay</dt><dd>{day.earned} gold</dd></div>
         <div><dt>{outcome === "praise" ? "The Minister's bonus" : "For turning up"}</dt><dd>{bonus} gold</dd></div>
       </dl>
       <button className="wide" onClick={collect}>Collect {day.earned + bonus} gold</button>
@@ -114,28 +132,21 @@ function Verdict({ day }: { day: DayState }) {
 
 export function DayPanel() {
   const day = useGame((s) => s.day);
+  const lesson = useGame((s) => s.lesson);
   const spot = useGame((s) => s.progress.spot);
-  if (!day || day.phase === "arrive") return null;
+  if (!day || lesson || day.phase === "arrive") return null;
   const customer = day.customers[day.index]!;
-  if (day.phase === "night") return <section className="panel side"><Night day={day} spot={spot} /></section>;
-  if (day.phase === "verdict") return <section className="panel side"><Verdict day={day} /></section>;
-  const { result } = day;
   return (
     <section className="panel side" aria-live="polite">
-      <header>
-        <h2>{result ? result.title : CUSTOMERS[customer.who].name}</h2>
-        <span>{day.index + 1} of {day.customers.length}</span>
-      </header>
-      {result ? (
-        <>
-          <p>{result.text}</p>
-          {customer.kind !== "judge" && <Ladder day={day} spot={spot} />}
-          <div className="row end">
-            <b className="wage">{WAGES[result.grade] ? `+${WAGES[result.grade]} gold` : "No wages for that one"}</b>
-            <button onClick={nextCustomer}>{day.index + 1 < day.customers.length ? "Next customer" : "Close the desk"}</button>
-          </div>
-        </>
-      ) : <Ask key={day.index} customer={customer} spot={spot} />}
+      {day.phase === "night" ? <Night day={day} spot={spot} />
+        : day.phase === "verdict" ? <Verdict day={day} />
+        : day.result ? <Outcome key={day.index} day={day} spot={spot} />
+        : (
+          <>
+            <header><h2>{CUSTOMERS[customer.who].name}</h2><span>{day.index + 1} of {day.customers.length}</span></header>
+            <Ask key={day.index} customer={customer} spot={spot} />
+          </>
+        )}
     </section>
   );
 }

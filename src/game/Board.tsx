@@ -32,7 +32,7 @@ export function Board() {
         c.fillStyle = "#efddb0";
         c.textAlign = "center";
         c.font = '700 84px "Almendra", serif';
-        c.fillText(`Spot today: ${spot}`, W / 2, H / 2 - 50);
+        c.fillText(`Today: ${spot}`, W / 2, H / 2 - 50);
         c.fillStyle = "#a9b4c2";
         c.font = '400 50px "Alegreya Sans", sans-serif';
         c.fillText("Dinar for one Crown", W / 2, H / 2 + 45);

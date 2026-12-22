@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FILM } from "../game/script";
+import { Swap, TwoCoins } from "./figures";
 import { newGame, play, showShot, useGame, watchFilm } from "../game/store";
 
 export function Title() {
@@ -30,6 +31,7 @@ export function Title() {
     <div className="film">
       <div key={film} className="cut" />
       {shot.title && <h1>Scholes</h1>}
+      {shot.figure && <div key={shot.figure} className="card">{shot.figure === "coins" ? <TwoCoins /> : <Swap spot={100} />}</div>}
       <p key={shot.text} aria-live="polite">{shot.text}</p>
       <nav>
         <button className="quiet" onClick={skip}>Skip</button>

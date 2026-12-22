@@ -9,10 +9,12 @@ export interface Progress {
   days: number;          // days traded
   spot: number;          // Dinar per Crown this morning
   step: number;          // how far through the tutorial, see STEPS
+  seen: string[];        // lessons already learned
 }
 export const NEW_GAME: Progress = {
-  gold: 0, owned: [], hat: null, dye: null, goose: false, advance: false, days: 0, spot: 100, step: 0,
+  gold: 0, owned: [], hat: null, dye: null, goose: false, advance: false, days: 0, spot: 100, step: 0, seen: [],
 };
+export const LESSONS = ["basics", "board", "two"];
 
 export type ShopId = "hatter" | "dyer" | "baker" | "bram";
 export interface Ware { id: string; name: string; price: number; about: string; kind: "hat" | "dye" | "goose" | "food"; dye?: [string, string] }
@@ -51,5 +53,6 @@ export function readProgress(raw: unknown): Progress {
   return {
     gold: num(s.gold, 0), owned, hat: worn(s.hat), dye: worn(s.dye), goose: owned.includes("goose"),
     advance: s.advance === true, days: num(s.days, 0), spot: Math.min(160, Math.max(40, num(s.spot, 100))), step: num(s.step, 0),
+    seen: Array.isArray(s.seen) ? LESSONS.filter((l) => (s.seen as unknown[]).includes(l)) : [],
   };
 }

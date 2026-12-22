@@ -16,7 +16,10 @@ export interface Customer {
   tip?: string;
 }
 export interface Day { customers: Customer[]; move: number }
-export interface Result { grade: Grade; gold: number; title: string; text: string; book: Book }
+export interface Result {
+  grade: Grade; gold: number; title: string; text: string; book: Book;
+  price?: number; side?: Side; traded?: boolean;   // for prices you named: which one counted, and did they take it
+}
 
 export const EMPTY: Book = { crowns: 0, dinar: 0 };
 const PATIENCE = 3;                // a customer accepts up to this far from spot
@@ -48,7 +51,7 @@ export function judge(customer: Customer, answer: Opinion, spot: number, book: B
   return {
     grade, book, gold: WAGES[grade],
     title: grade === "right" ? "Quite right" : "Not quite",
-    text: `Spot is ${spot} and he's asking ${offer}. ${gap ? `That's ${gap} Dinar ${offer > spot ? "more" : "less"} than a Crown is worth, so it's ${word}.` : `That's exactly what a Crown is worth, so it's ${word}.`}`,
+    text: `A Crown is worth ${spot} today and he wants ${offer}. ${gap === 0 ? "That's exactly what it's worth, so it's fair." : gap <= PATIENCE ? "That's very close, so it's fair." : `So it's ${word}.`}`,
   };
 }
 
@@ -68,8 +71,8 @@ export function quote(customer: Customer, buyAt: number, sellAt: number, spot: n
     // He sells to you at your high price, then buys straight back at your low one.
     const lost = trade(trade(book, "sells", amount, buyAt), "buys", amount, sellAt);
     return {
-      grade: "terrible", gold: 0, book: lost, title: "He took both prices",
-      text: `You buy at ${buyAt} but sell at ${sellAt}. He sold you ${amount} Crowns and bought them straight back for less. Always buy lower than you sell.`,
+      grade: "terrible", gold: 0, book: lost, title: "He used both prices",
+      text: `You buy at ${buyAt} but sell at ${sellAt}. He sold you ${amount} Crowns and bought them straight back for less. Your buying price should always be the lower one.`,
     };
   }
   let side = customer.side;
@@ -81,14 +84,14 @@ export function quote(customer: Customer, buyAt: number, sellAt: number, spot: n
   const e = edge(side, price, spot), g = grade(e);
   const did = side === "buys" ? "sold" : "bought", each = `${Math.abs(e)} Dinar on each`;
   const next = g === "greedy" ? book : trade(book, side, amount, price);
-  const deal = `You ${did} ${amount} Crowns at ${price} when they're worth ${spot}`;
+  const deal = `You ${did} ${amount} Crowns for ${price} each, and they're worth ${spot}`;
   return {
-    grade: g, gold: WAGES[g], book: next,
+    grade: g, gold: WAGES[g], book: next, price, side, traded: g !== "greedy",
     title: { good: "It's a deal", thin: "A deal, just", greedy: "They walked away", giveaway: "They grinned and paid", terrible: "They ran off laughing", right: "", wrong: "" }[g],
     text: {
-      good: `${deal}. That's ${each} for the House.`,
+      good: `${deal}. You earned ${each}.`,
       thin: `${deal}. A happy customer, but you made nothing.`,
-      greedy: `Spot is ${spot}, so ${price} was too far off. Stay within ${PATIENCE} and they'll usually say yes.`,
+      greedy: `A Crown is worth ${spot} today, so ${price} was too far off. Stay within ${PATIENCE} of it and they'll say yes.`,
       giveaway: `${deal}. You gave away ${each}.`,
       terrible: `${deal}. You gave away ${each}, and the Minister saw it.`,
       right: "", wrong: "",
@@ -100,15 +103,15 @@ export function night(book: Book, spot: number, move: number) {
   const fromPrices = profitAt(book, spot), fromMove = book.crowns * move;
   const n = Math.abs(book.crowns), dearer = move > 0;
   const line = book.crowns === 0
-    ? "You bought as many Crowns as you sold, so the move couldn't touch you. That's called being flat."
-    : `You ended the day ${book.crowns > 0 ? "holding" : "owing"} ${n} Crowns. Crowns got ${dearer ? "dearer" : "cheaper"}, so that ${fromMove > 0 ? "made" : "cost"} you ${Math.abs(fromMove)} Dinar.`;
+    ? "You bought as many Crowns as you sold, so the price moving couldn't touch you. Traders call that being flat."
+    : `You ended the day ${book.crowns > 0 ? "holding" : "owing"} ${n} Crowns. They got ${dearer ? "more expensive" : "cheaper"} overnight, and that ${fromMove > 0 ? "made" : "cost"} you ${Math.abs(fromMove)} Dinar.`;
   return { fromPrices, fromMove, total: fromPrices + fromMove, line };
 }
 
 /** The Minister judges your prices, never your luck. */
 export function verdict(grades: Grade[]): "thrown" | "praise" | "nod" {
   if (grades.includes("terrible")) return "thrown";
-  return grades.filter((g) => g === "good" || g === "right").length >= 4 ? "praise" : "nod";
+  return grades.filter((g) => g === "good" || g === "right").length >= grades.length - 1 ? "praise" : "nod";
 }
 export const BONUS = { thrown: 0, praise: 30, nod: 10 };
 
@@ -117,21 +120,33 @@ const FIRST: Day = {
   move: 2,
   customers: [
     { who: "courier", kind: "judge", side: "buys", amount: 0, offer: 112,
-      line: "The money-changer by the bridge sells Crowns for 112 Dinar each. What do you make of that?",
-      tip: "Compare his price with spot. Spot is what a Crown is really worth today." },
+      line: "The money-changer by the bridge wants 112 Dinar for a Crown. Is that a good price?",
+      tip: "Compare his price with today's price, 100. That's what a Crown is really worth." },
     { who: "farmer", kind: "judge", side: "buys", amount: 0, offer: 91,
-      line: "A fellow at the gate is selling Crowns at 91 Dinar each. Seems friendly. What do you think?" },
+      line: "A fellow at the gate is selling Crowns for 91 Dinar. Seems friendly. What do you think?",
+      tip: "Same again. Is 91 above or below what a Crown is worth?" },
     { who: "merchant", kind: "one", side: "buys", amount: 20,
       line: "I'd like to buy 20 Crowns, please. What will you charge me for each?",
-      tip: "Ask for a little more than spot. The difference is what the House earns." },
+      tip: "She's buying, so you're selling. Go a little above today's price." },
     { who: "baker", kind: "one", side: "sells", amount: 10,
       line: "I've got 10 Crowns to sell. What will you give me for each?",
-      tip: "Now you're the one paying, so offer a little less than spot." },
-    { who: "traveller", kind: "two", side: "buys", amount: 10,
-      line: "Ten Crowns. I won't say if I'm buying or selling. Name both your prices.",
-      tip: "Put one price just below spot and the other just above. Then you're happy either way." },
+      tip: "This time you're the one buying. So go a little below today's price." },
   ],
 };
+/** Day 2 adds the one new idea: naming two prices at once. */
+const second = (spot: number): Day => ({
+  move: -4,
+  customers: [
+    { who: "courier", kind: "judge", side: "buys", amount: 0, offer: spot + 1,
+      line: `The money-changer by the bridge has had a think. He wants ${spot + 1} now. Better?`,
+      tip: "It doesn't have to match exactly. Up to 3 away is close enough to be fair." },
+    { who: "farmer", kind: "one", side: "sells", amount: 20, line: "Sold some geese in Veshara, so I've 20 Crowns going spare. What'll you pay for each?" },
+    { who: "merchant", kind: "one", side: "buys", amount: 10, line: "Back again! I need 10 Crowns. How much for each?" },
+    { who: "traveller", kind: "two", side: "sells", amount: 10, line: "Ten Crowns. I won't say if I'm buying or selling. Name both your prices.",
+      tip: "One price just below today's, and one just above." },
+    { who: "baker", kind: "two", side: "buys", amount: 10, line: "I heard we can ask for both prices now? Go on then, 10 Crowns." },
+  ],
+});
 
 function random(seed: number) {
   let a = (seed * 0x9e3779b9) >>> 0;
@@ -143,9 +158,10 @@ function random(seed: number) {
   };
 }
 
-/** Day 1 is written by hand. After that the same day number always brings the same customers. */
+/** The first two days are written by hand. After that the same day number always brings the same customers. */
 export function makeDay(number: number, spot: number): Day {
   if (number <= 1) return FIRST;
+  if (number === 2) return second(spot);
   const r = random(number);
   const pick = <T,>(list: T[]) => list[Math.floor(r() * list.length)]!;
   const people: Who[] = ["courier", "farmer", "merchant", "baker"];
@@ -157,7 +173,7 @@ export function makeDay(number: number, spot: number): Day {
     const side: Side = r() < 0.5 ? "buys" : "sells", amount = pick([10, 20, 30]);
     if (kind === "judge") {
       const offer = spot + pick([-12, -9, -7, -1, 1, 2, 7, 10, 13]);
-      return { who, kind, side, amount: 0, offer, line: `Someone in the square is selling Crowns at ${offer} Dinar each. What do you make of that?` };
+      return { who, kind, side, amount: 0, offer, line: `Someone in the square is selling Crowns for ${offer} Dinar. Is that a good price?` };
     }
     const line = kind === "two" ? `I'm trading ${amount} Crowns today. Tell me both your prices.`
       : side === "buys" ? `I'd like to buy ${amount} Crowns. What will you charge me for each?`

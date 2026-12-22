@@ -29,6 +29,9 @@ interface Game {
   fading: boolean;
   near: StationId | null;
   talk: Talk | null;
+  lesson: "basics" | "two" | null;          // Aldwin is teaching
+  notebook: boolean;
+  away: number | null;                      // metres to the next goal
   shop: ShopId | null;
   trying: Ware | null;                      // worn in the mirror, not yet paid for
   day: DayState | null;
@@ -42,14 +45,14 @@ interface Game {
 export const useGame = create<Game>(() => ({
   mode: "title", booted: false, returning: false, film: 0,
   place: "town", entry: "gate", visit: 0, fading: false,
-  near: null, talk: null, shop: null, trying: null, day: null,
+  near: null, talk: null, lesson: null, notebook: false, away: null, shop: null, trying: null, day: null,
   thrown: false, thrownFor: "manners", clips: {}, progress: NEW_GAME, conflict: null,
 }));
 const { getState: get, setState: set } = useGame;
 
 /** True whenever the player shouldn't be walking about. */
 export const isBusy = (s: Game) =>
-  s.mode !== "play" || s.fading || s.thrown || s.talk !== null || s.shop !== null || s.day !== null || s.conflict !== null;
+  s.mode !== "play" || s.fading || s.thrown || s.talk !== null || s.lesson !== null || s.notebook || s.shop !== null || s.day !== null || s.conflict !== null;
 
 // ---- progress and saving
 const update = (change: Partial<Progress>) => set((s) => ({ progress: { ...s.progress, ...change } }));
@@ -58,6 +61,16 @@ const update = (change: Partial<Progress>) => set((s) => ({ progress: { ...s.pro
 export function did(event: StepEvent) {
   const i = STEPS.findIndex((s) => s.until === event);
   if (get().progress.step <= i) update({ step: i + 1 });
+}
+
+export function learned(what: string) {
+  const { seen } = get().progress;
+  if (!seen.includes(what)) update({ seen: [...seen, what] });
+}
+export function finishLesson(id: "basics" | "two") {
+  set({ lesson: null });
+  learned(id);
+  if (id === "basics") did("met_wizard");
 }
 
 const toState = (p: Progress): GameState => ({ version: 1, chapter: p.days > 0 ? 2 : 1, ...p });
@@ -112,7 +125,7 @@ export function play() {
   set({ mode: "play", thrown: false, clips: {} });
 }
 export function newGame() {
-  set({ progress: { ...NEW_GAME } });
+  set({ progress: { ...NEW_GAME }, near: null, away: null });
   watchFilm();
 }
 export function watchFilm() {
@@ -139,8 +152,9 @@ export function open(id: StationId) {
   if (s.door) return go(s.door.to, s.door.entry);
   if (s.shop) return set({ shop: s.shop, trying: null });
   if (id === "desk" && (progress.days > 0 || progress.step >= 4)) return startDay();
+  if (id === "wizard" && !progress.seen.includes("basics") && progress.days === 0) return set({ lesson: "basics" });
   const lines = typeof s.lines === "function" ? s.lines(progress) : s.lines ?? [];
-  const done = id === "pip" ? "met_pip" : id === "wizard" ? "met_wizard" : undefined;
+  const done = id === "pip" ? "met_pip" : undefined;
   set({ talk: { station: id, lines, line: 0, choices: s.choices ?? [], done } });
 }
 export function next() {
@@ -152,10 +166,12 @@ export function next() {
   if (talk.station === "pip" && !progress.advance) update({ advance: true, gold: progress.gold + 10 });
   if (talk.done) did(talk.done);
 }
-export function choose({ reply, guards }: Choice) {
+export function choose({ reply, guards, lesson }: Choice) {
   const { talk } = get();
   if (!talk) return;
   if (guards) set({ talk: null, near: null, thrown: true, thrownFor: "manners" });
+  else if (lesson) set({ talk: null, lesson: "basics" });
+  else if (!reply) set({ talk: null });
   else set({ talk: { ...talk, lines: [reply], line: 0, choices: [] } });
 }
 export function endThrow() {
@@ -166,7 +182,7 @@ export function endThrow() {
     talk: {
       station: "minister", line: 0, choices: [],
       lines: [thrownFor === "price"
-        ? "That is what a terrible price costs. Keep today's wages, learn from it, and open your desk again tomorrow."
+        ? "That is what giving my money away costs! Keep today's pay. Ask the wizard for another lesson, and try again tomorrow."
         : "Let that be a lesson. Offer my treasury a bad price and you will get the same."],
     },
   });
@@ -199,7 +215,12 @@ export function startDay() {
   const { customers, move } = market.makeDay(progress.days + 1, progress.spot);
   set({ near: null, day: { customers, move, index: 0, phase: "arrive", book: market.EMPTY, grades: [], result: null, earned: 0 } });
 }
-export const customerReady = () => { if (get().day?.phase === "arrive") setDay({ phase: "ask" }); };
+export function customerReady() {
+  const { day, progress } = get();
+  if (day?.phase !== "arrive") return;
+  setDay({ phase: "ask" });
+  if (day.customers[day.index]!.kind === "two" && !progress.seen.includes("two")) set({ lesson: "two" });
+}
 function settleCustomer(result: market.Result) {
   const day = get().day!;
   setDay({ phase: "result", result, book: result.book, grades: [...day.grades, result.grade], earned: day.earned + result.gold });

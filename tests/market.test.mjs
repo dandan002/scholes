@@ -44,6 +44,7 @@ test("the ladder and the night agree", () => {
 
 test("the Minister judges prices, not luck", () => {
   assert.equal(verdict(["right", "right", "good", "good", "thin"]), "praise");
+  assert.equal(verdict(["right", "right", "good", "thin"]), "praise", "one slip is forgiven on a short day too");
   assert.equal(verdict(["wrong", "right", "good", "greedy", "thin"]), "nod");
   assert.equal(verdict(["right", "right", "good", "good", "terrible"]), "thrown");
 });
@@ -53,7 +54,8 @@ test("every day is fair, repeatable, and stays on the ladder", () => {
   for (let d = 1; d <= 400; d++) {
     const day = makeDay(d, spot);
     assert.deepEqual(day, makeDay(d, spot));
-    assert.equal(day.customers.length, 5);
+    assert.equal(day.customers.length, d === 1 ? 4 : 5);
+    assert.ok(d > 1 || day.customers.every((c) => c.kind !== "two"), "day 1 keeps it simple");
     assert.ok([2, 4, 6].includes(Math.abs(day.move)));
     for (const c of day.customers) if (c.kind === "judge") {
       const right = ["cheap", "fair", "dear"].filter((o) => judge(c, o, spot, EMPTY).grade === "right");

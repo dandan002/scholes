@@ -3,8 +3,11 @@ import { useEffect, useState } from "react";
 import type { Progress } from "../game/progress";
 import { STATIONS, STEPS } from "../game/script";
 import { choose, isBusy, next, open, settle, useGame } from "../game/store";
+import { Coach } from "./Coach";
 import { DayPanel } from "./DayPanel";
 import { Joystick } from "./Joystick";
+import { Lesson } from "./Lesson";
+import { Notebook } from "./Notebook";
 import { Shop } from "./Shop";
 import { Title } from "./Title";
 
@@ -45,12 +48,14 @@ function Dialogue() {
 
 function Status() {
   const gold = useGame((s) => s.progress.gold);
-  const spot = useGame((s) => s.progress.spot);
+  const spot = useGame((s) => s.progress.spot + (s.day?.phase === "verdict" ? s.day.move : 0));
   const trading = useGame((s) => s.day !== null);
+  const free = !useGame(isBusy);
   return (
     <div className="status">
-      {trading && <span>Spot <b>{spot}</b></span>}
+      {trading && <span>Today <b>{spot}</b></span>}
       <span><i className="coin" /><b aria-label={`${gold} gold`}>{gold}</b></span>
+      {free && <button className="help" aria-label="Open Aldwin's notebook" onClick={() => useGame.setState({ notebook: true })}>?</button>}
     </div>
   );
 }
@@ -58,11 +63,16 @@ function Status() {
 function Goal() {
   const step = useGame((s) => s.progress.step);
   const goal = STEPS[step];
+  const away = useGame((s) => s.away);
   if (!goal) return null;
-  const how = step === 0
-    ? (touch ? "Left thumb walks, right thumb looks" : "WASD to walk, drag to look")
-    : step === 2 ? (touch ? "Push past the ring to run" : "Hold Shift to run") : null;
-  return <p className="goal"><b>{goal.text}</b>{how && <small>{how}</small>}</p>;
+  const run = step === 2 ? (touch ? "Push past the ring to run" : "Hold Shift to run") : null;
+  return (
+    <p className="goal">
+      <small>Step {step + 1} of {STEPS.length}</small>
+      <b>{goal.text}</b>
+      <small>{[away !== null && away > 2 ? `${away} steps away` : null, run].filter(Boolean).join(" · ") || "You're here"}</small>
+    </p>
+  );
 }
 
 function Conflict() {
@@ -86,6 +96,8 @@ export function Hud() {
   const thrown = useGame((s) => s.thrown);
   const fading = useGame((s) => s.fading);
   const free = !useGame(isBusy);
+  const step = useGame((s) => s.progress.step);
+  const wanted = near !== null && STEPS[step]?.target === near;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -104,13 +116,16 @@ export function Hud() {
       {playing && <Status />}
       {free && <Goal />}
       {touch && free && <Joystick />}
+      {free && step === 0 && !near && <Coach />}
       {free && near && (
-        <button className="act" onClick={() => open(near)}>{STATIONS[near].action}{!touch && <kbd>E</kbd>}</button>
+        <button className={wanted ? "act wanted" : "act"} onClick={() => open(near)}>{STATIONS[near].action}{!touch && <kbd>E</kbd>}</button>
       )}
       {thrown && playing && <p className="shout">Guards!</p>}
       <Dialogue />
       <Shop />
+      <Lesson />
       <DayPanel />
+      <Notebook />
       <Title />
       <Conflict />
       <div className={fading ? "fade on" : "fade"} />
