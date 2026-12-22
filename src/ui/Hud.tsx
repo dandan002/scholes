@@ -1,8 +1,15 @@
 import { useProgress } from "@react-three/drei";
 import { useEffect, useState } from "react";
-import { STATIONS } from "../game/script";
-import { useGame } from "../game/store";
+import type { Progress } from "../game/progress";
+import { STATIONS, STEPS } from "../game/script";
+import { choose, isBusy, next, open, settle, useGame } from "../game/store";
+import { Coach } from "./Coach";
+import { DayPanel } from "./DayPanel";
 import { Joystick } from "./Joystick";
+import { Lesson } from "./Lesson";
+import { Notebook } from "./Notebook";
+import { Shop } from "./Shop";
+import { Title } from "./Title";
 
 const touch = matchMedia("(pointer: coarse)").matches;
 
@@ -11,70 +18,117 @@ function Loading() {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (active || progress < 100) return;
-    const t = setTimeout(() => setDone(true), 300);
+    const t = setTimeout(() => setDone(true), 400);
     return () => clearTimeout(t);
   }, [active, progress]);
   if (done) return null;
   return (
     <div className="loading" role="status">
-      <h1>The Royal Trading House</h1>
+      <h1>Scholes</h1>
       <progress value={progress} max={100} aria-label="Loading" />
-      <p>Lighting the torches</p>
+      <p>Waking the geese</p>
     </div>
   );
 }
 
 function Dialogue() {
   const talk = useGame((s) => s.talk);
-  const { next, choose } = useGame.getState();
   if (!talk) return null;
   const last = talk.line === talk.lines.length - 1;
   return (
-    <section className="talk" aria-live="polite">
+    <section className="panel" aria-live="polite">
       <h2>{STATIONS[talk.station].name}</h2>
       <p>{talk.lines[talk.line]}</p>
       {last && talk.choices.length
         ? talk.choices.map((c) => <button key={c.label} className="choice" onClick={() => choose(c)}>{c.label}</button>)
-        : <button onClick={next}>{last ? "Done" : "Next"}</button>}
+        : <div className="row end"><button onClick={next}>{last ? "Done" : "Next"}</button></div>}
+    </section>
+  );
+}
+
+function Status() {
+  const gold = useGame((s) => s.progress.gold);
+  const spot = useGame((s) => s.progress.spot + (s.day?.phase === "verdict" ? s.day.move : 0));
+  const trading = useGame((s) => s.day !== null);
+  const free = !useGame(isBusy);
+  return (
+    <div className="status">
+      {trading && <span>Today <b>{spot}</b></span>}
+      <span><i className="coin" /><b aria-label={`${gold} gold`}>{gold}</b></span>
+      {free && <button className="help" aria-label="Open Aldwin's notebook" onClick={() => useGame.setState({ notebook: true })}>?</button>}
+    </div>
+  );
+}
+
+function Goal() {
+  const step = useGame((s) => s.progress.step);
+  const goal = STEPS[step];
+  const away = useGame((s) => s.away);
+  if (!goal) return null;
+  const run = step === 2 ? (touch ? "Push past the ring to run" : "Hold Shift to run") : null;
+  return (
+    <p className="goal">
+      <small>Step {step + 1} of {STEPS.length}</small>
+      <b>{goal.text}</b>
+      <small>{[away !== null && away > 2 ? `${away} steps away` : null, run].filter(Boolean).join(" · ") || "You're here"}</small>
+    </p>
+  );
+}
+
+function Conflict() {
+  const conflict = useGame((s) => s.conflict);
+  const mode = useGame((s) => s.mode);
+  if (!conflict || mode === "film") return null;
+  const about = (p: Progress) => `day ${p.days + 1}, ${p.gold} gold`;
+  return (
+    <section className="panel" role="alertdialog" aria-label="Two saved games">
+      <h2>Two saved games</h2>
+      <p>You've also played on another device. Which one do you want to keep?</p>
+      <button className="choice" onClick={() => void settle("here")}>This device: {about(conflict.here)}</button>
+      <button className="choice" onClick={() => void settle("there")}>The other one: {about(conflict.there)}</button>
     </section>
   );
 }
 
 export function Hud() {
   const near = useGame((s) => s.near);
-  const talking = useGame((s) => s.talk !== null);
+  const playing = useGame((s) => s.mode === "play");
   const thrown = useGame((s) => s.thrown);
-  const [moved, setMoved] = useState(false);
-  const free = !talking && !thrown;
+  const fading = useGame((s) => s.fading);
+  const free = !useGame(isBusy);
+  const step = useGame((s) => s.progress.step);
+  const wanted = near !== null && STEPS[step]?.target === near;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || !(e.code === "KeyE" || e.code === "Enter")) return;
       if (e.target instanceof HTMLButtonElement && e.code === "Enter") return; // the button handles it
-      const { talk, near, open, next } = useGame.getState();
+      const { talk, near } = useGame.getState();
       if (talk) next();
       else if (near) open(near);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, []);
-  useEffect(() => { if (near) setMoved(true); }, [near]);
 
   return (
     <>
-      {free && !moved && (
-        <p className="hint">{touch ? "Left thumb walks. Push past the ring to run." : "WASD to walk, hold Shift to run, drag to look."}</p>
-      )}
-      {touch && free && (
-        <Joystick />
-      )}
+      {playing && <Status />}
+      {free && <Goal />}
+      {touch && free && <Joystick />}
+      {free && step === 0 && !near && <Coach />}
       {free && near && (
-        <button className="act" onClick={() => useGame.getState().open(near)}>
-          {STATIONS[near].action}{!touch && <kbd>E</kbd>}
-        </button>
+        <button className={wanted ? "act wanted" : "act"} onClick={() => open(near)}>{STATIONS[near].action}{!touch && <kbd>E</kbd>}</button>
       )}
-      {thrown && <p className="shout">Guards!</p>}
+      {thrown && playing && <p className="shout">Guards!</p>}
       <Dialogue />
+      <Shop />
+      <Lesson />
+      <DayPanel />
+      <Notebook />
+      <Title />
+      <Conflict />
+      <div className={fading ? "fade on" : "fade"} />
       <Loading />
     </>
   );

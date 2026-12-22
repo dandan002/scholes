@@ -9,8 +9,17 @@ export type SaveResult =
   | { status: "offline" }                   // kept on this device; the next save retries
   | { status: "conflict"; cloud: Save };    // a newer save exists, from another device
 
-const env = (import.meta as unknown as { env: Record<string, string> }).env;
-const db = createClient(env.VITE_SUPABASE_URL!, env.VITE_SUPABASE_PUBLISHABLE_KEY!);
+const { VITE_SUPABASE_URL: url, VITE_SUPABASE_PUBLISHABLE_KEY: publishable } = import.meta.env as Record<string, string | undefined>;
+/** Without a project set up, everything still works and saves stay on this device. */
+const db = url && publishable
+  ? createClient(url, publishable, {
+      global: { fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(8000) }) },
+    })
+  : null;
+function cloud() {
+  if (!db) throw new Error("No Supabase project is set up");
+  return db;
+}
 const COLS = "state, revision";
 
 // ---- copy on this device, so a dropped connection never loses progress
@@ -23,11 +32,12 @@ function writeLocal(uid: string, save: Save) {
 }
 
 async function currentUser() {
+  if (!db) return null;
   const { data } = await db.auth.getSession();
   return data.session?.user ?? null;
 }
 async function readCloud(uid: string): Promise<Save | null> {
-  const { data, error } = await db.from("player_saves").select(COLS).eq("user_id", uid).maybeSingle();
+  const { data, error } = await cloud().from("player_saves").select(COLS).eq("user_id", uid).maybeSingle();
   if (error) throw error;
   return data as Save | null;
 }
@@ -35,6 +45,7 @@ async function readCloud(uid: string): Promise<Save | null> {
 /** `other` is set when this device has unsent progress AND the cloud moved on: ask which to keep.
  *  Call once at launch. New players become guests straight away, with no form to fill in. */
 export async function start(): Promise<{ save: Save | null; other?: Save; isGuest: boolean }> {
+  if (!db) return { save: readLocal("offline"), isGuest: true };
   let user = await currentUser();
   if (!user) {
     const { data, error } = await db.auth.signInAnonymously();
@@ -44,11 +55,11 @@ export async function start(): Promise<{ save: Save | null; other?: Save; isGues
     if (early) { writeLocal(user.id, early); localStorage.removeItem(key("offline")); }
   }
   const local = readLocal(user.id);
-  const cloud = await readCloud(user.id).catch(() => null);
+  const remote = await readCloud(user.id).catch(() => null);
   // Same revision means this device is level with the cloud, or ahead of it.
-  const save = local && local.revision >= (cloud?.revision ?? 0) ? local : cloud;
+  const save = local && local.revision >= (remote?.revision ?? 0) ? local : remote;
   const isGuest = user.is_anonymous ?? false;
-  if (cloud && local?.unsent && save === cloud) return { save: cloud, other: local, isGuest };
+  if (remote && local?.unsent && save === remote) return { save: remote, other: local, isGuest };
   if (save) writeLocal(user.id, save);
   return { save, isGuest };
 }
@@ -59,7 +70,7 @@ export async function saveGame(state: GameState, overwrite = false): Promise<Sav
   const uid = user?.id ?? "offline";
   let revision = readLocal(uid)?.revision ?? 0;
   writeLocal(uid, { state, revision, unsent: true });
-  if (!user) return { status: "offline" };
+  if (!user || !db) return { status: "offline" };
   try {
     if (overwrite) revision = (await readCloud(uid))?.revision ?? 0;
     const row = { state, chapter: state.chapter };
@@ -72,46 +83,46 @@ export async function saveGame(state: GameState, overwrite = false): Promise<Sav
       writeLocal(uid, { state, revision: (data as Save).revision });
       return { status: "saved" };
     }
-    const cloud = await readCloud(uid);
-    return cloud ? { status: "conflict", cloud } : { status: "offline" };
+    const newer = await readCloud(uid);
+    return newer ? { status: "conflict", cloud: newer } : { status: "offline" };
   } catch {
     return { status: "offline" };
   }
 }
 
 /** Player picked the cloud copy in a conflict. */
-export async function useCloudSave(cloud: Save) {
+export async function keepCloudSave(save: Save) {
   const user = await currentUser();
-  if (user) writeLocal(user.id, cloud);
+  if (user) writeLocal(user.id, save);
 }
 
 // ---- login: a code by email, so there are no passwords to store or forget
 
 /** Guest wants to keep their progress: emails them a code. Same player, same save. */
 export async function sendKeepProgressCode(email: string) {
-  const { error } = await db.auth.updateUser({ email });
+  const { error } = await cloud().auth.updateUser({ email });
   if (error) throw error;
 }
 export async function confirmKeepProgress(email: string, token: string) {
-  const { error } = await db.auth.verifyOtp({ email, token, type: "email_change" });
+  const { error } = await cloud().auth.verifyOtp({ email, token, type: "email_change" });
   if (error) throw error;
 }
 
 /** Returning player on a new device. */
 export async function sendLoginCode(email: string) {
-  const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+  const { error } = await cloud().auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
   if (error) throw error;
 }
 /** If both saves come back, ask the player which one to keep. */
 export async function confirmLogin(email: string, token: string) {
   const before = await currentUser();
   const guest = before ? readLocal(before.id) : null;
-  const { data, error } = await db.auth.verifyOtp({ email, token, type: "email" });
+  const { data, error } = await cloud().auth.verifyOtp({ email, token, type: "email" });
   if (error || !data.user) throw error ?? new Error("Login failed");
   const account = await readCloud(data.user.id);
   if (account) writeLocal(data.user.id, account);
   return { account, guest };
 }
 export async function logOut() {
-  await db.auth.signOut();
+  await cloud().auth.signOut();
 }

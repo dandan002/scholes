@@ -1,11 +1,21 @@
 import { useFrame } from "@react-three/fiber";
 import { StaticCollider } from "bvhecctrl";
 import { useMemo, useRef } from "react";
-import { CatmullRomCurve3, Mesh, Vector3, type Group, type Object3D } from "three";
+import {
+  CatmullRomCurve3, Color, MathUtils, Mesh, Vector3,
+  type AmbientLight, type DirectionalLight, type Group, type Object3D,
+} from "three";
+import { Board } from "./Board";
+import { DayAtDesk } from "./DayAtDesk";
+import { Classroom } from "./Classroom";
+import { GuardScene } from "./GuardScene";
 import { useModel, useSpots } from "./models";
+import { useGame } from "./store";
 
 const HALF_W = 8, HALF_D = 6, ATTACHED = 0.8;
 const TORCHLIGHT: [number, number, number][] = [[-7, 2.7, 0], [7, 2.7, 0], [-3.3, 2.7, -5.1], [3.3, 2.7, -5.1]];
+
+const DAYLIGHT = new Color("#fff0d8"), MOONLIGHT = new Color("#8fa8ff");
 
 /** Which walls the camera is outside of. Those are hidden, with everything fixed to them. */
 const OUTSIDE: ((p: Vector3) => number)[] = [
@@ -33,7 +43,16 @@ export function Hall() {
     return sides;
   }, [scene]);
 
-  useFrame(({ camera }) => {
+  const sky = useRef<AmbientLight>(null), sun = useRef<DirectionalLight>(null);
+  const dark = useRef(0);
+  useFrame(({ camera }, dt) => {
+    const night = useGame.getState().day?.phase === "night" ? 1 : 0;
+    dark.current = MathUtils.damp(dark.current, night, 2.5, dt);
+    if (sky.current && sun.current) {
+      sky.current.intensity = 1.5 - dark.current * 0.85;
+      sun.current.intensity = 1.9 - dark.current * 1.55;
+      sun.current.color.lerpColors(DAYLIGHT, MOONLIGHT, dark.current);
+    }
     for (const side of walls) for (const o of side) o.visible = true;
     OUTSIDE.forEach((gap, i) => {
       if (gap(camera.position) < 0.1) for (const o of walls[i]!) o.visible = false;
@@ -42,11 +61,11 @@ export function Hall() {
 
   return (
     <>
-      <hemisphereLight args={["#dfe6ff", "#8a6a4a", 1.5]} />
+      <color attach="background" args={["#241d2e"]} />
+      <hemisphereLight ref={sky as never} args={["#dfe6ff", "#8a6a4a"]} />
       <directionalLight
+        ref={sun}
         position={[-5, 11, 7]}
-        intensity={1.9}
-        color="#fff0d8"
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-11}
@@ -61,14 +80,19 @@ export function Hall() {
         <primitive object={collision} visible={false} />
       </StaticCollider>
       <Projection />
+      <Board />
+      <DayAtDesk />
+      <Classroom />
+      <GuardScene />
     </>
   );
 }
 
 /** A glowing payoff floating over the wizard's table: a straddle, seen from the side. */
 function Projection() {
-  const { position } = useSpots()("projection");
+  const { position } = useSpots("hall")("projection");
   const ref = useRef<Group>(null);
+  const teaching = useGame((s) => s.lesson !== null);
   const curve = useMemo(() => new CatmullRomCurve3(
     Array.from({ length: 25 }, (_, i) => {
       const x = (i - 12) / 12;
@@ -81,7 +105,7 @@ function Projection() {
     ref.current.position.y = position.y + 0.25 + Math.sin(clock.elapsedTime * 1.4) * 0.04;
   });
   return (
-    <group ref={ref} position={position}>
+    <group ref={ref} position={position} visible={!teaching}>
       <mesh>
         <tubeGeometry args={[curve, 48, 0.014, 6]} />
         <meshBasicMaterial color="#7fe6f0" />

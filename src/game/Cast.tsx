@@ -1,30 +1,27 @@
 import { useFrame } from "@react-three/fiber";
 import { StaticCollider, characterStatus } from "bvhecctrl";
 import { useMemo, useRef } from "react";
-import { Euler, Quaternion, Vector3, type Group } from "three";
+import { Quaternion, Vector3, type Group } from "three";
 import { Actor } from "./Actor";
 import { useSpots, type Spot } from "./models";
-import { STATIONS, type StationId } from "./script";
+import { STATIONS, type Place, type StationId } from "./script";
 import { stage, useGame } from "./store";
 
 const UP = new Vector3(0, 1, 0);
 const target = new Quaternion();
 
-/** Where each station is on the floor. */
-export function useStations() {
-  const spot = useSpots();
-  return useMemo(() => Object.entries(STATIONS).map(([id, s]) => {
-    const place: Spot = typeof s.at === "string" ? spot(s.at) : {
-      position: new Vector3(s.at[0], 0, s.at[1]),
-      rotation: new Quaternion().setFromEuler(new Euler(0, (s.at[2] * Math.PI) / 180, 0)),
-    };
-    return { id: id as StationId, ...s, ...place };
-  }), [spot]);
+/** Everyone and everything you can use in a place, and where it stands. */
+export function useStations(place: Place) {
+  const spot = useSpots(place);
+  return useMemo(() => Object.entries(STATIONS)
+    .filter(([, s]) => s.place === place)
+    .map(([id, s]) => ({ id: id as StationId, ...s, ...spot(s.at) })), [spot, place]);
 }
 
 function Person({ id, model, position, rotation }: Spot & { id: string; model: string }) {
   const ref = useRef<Group>(null);
-  const talking = useGame((s) => s.talk?.station === id);
+  const talking = useGame((s) => s.talk?.station === id || (s.shop !== null && s.near === id));
+  const away = useGame((s) => id === "client" && s.day !== null);   // she's in the queue with everyone else
   const clip = useGame((s) => s.clips[id]);
 
   useFrame((_, dt) => {                       // turn to the player while talking, then back
@@ -38,7 +35,7 @@ function Person({ id, model, position, rotation }: Spot & { id: string; model: s
 
   return (
     <>
-      <group ref={ref} position={position}>
+      <group ref={ref} position={position} visible={!away}>
         <Actor model={model} clip={clip ?? (talking ? "talk" : "idle")} />
       </group>
       <StaticCollider>
@@ -51,7 +48,7 @@ function Person({ id, model, position, rotation }: Spot & { id: string; model: s
 }
 
 function Guard({ id }: { id: string }) {
-  const { position, rotation } = useSpots()(id);
+  const { position, rotation } = useSpots("hall")(id);
   const clip = useGame((s) => s.clips[id]);
   return (
     <group
@@ -64,13 +61,12 @@ function Guard({ id }: { id: string }) {
   );
 }
 
-export function Cast() {
+export function Cast({ place }: { place: Place }) {
   return (
     <>
-      {useStations().map(({ id, model, position, rotation }) =>
+      {useStations(place).map(({ id, model, position, rotation }) =>
         model && <Person key={id} id={id} model={model} position={position} rotation={rotation} />)}
-      <Guard id="guard_a" />
-      <Guard id="guard_b" />
+      {place === "hall" && <><Guard id="guard_a" /><Guard id="guard_b" /></>}
     </>
   );
 }
