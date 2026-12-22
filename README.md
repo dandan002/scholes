@@ -2,7 +2,7 @@
 
 A medieval trading-hall game that teaches FX options, from spot to vanna and volga.
 
-![The trading hall](docs/previews/hall.png)
+![The town](docs/previews/town.png)
 
 ## Layout
 
@@ -10,11 +10,14 @@ A medieval trading-hall game that teaches FX options, from spot to vanna and vol
 |---|---|
 | `assets/blender/` | Script that builds every model, and the editable `.blend` |
 | `public/models/` | Exported characters, animations, props and hall |
-| `src/game/` | The hall: player, characters, guard scene. Dialogue is in `script.ts` |
-| `src/ui/` | Joystick, buttons and dialogue panel |
-| `src/lib/saves.ts` | Player login and saves (not wired in yet) |
+| `src/game/` | The world: town, hall, player, film, a day at the desk |
+| `src/game/market.ts` | The rules of pricing, with no graphics |
+| `src/game/script.ts` | Dialogue, tutorial steps and the opening film |
+| `src/game/progress.ts` | What gets saved, and what the shops sell |
+| `src/ui/` | Title, panels, shops, joystick |
+| `src/lib/saves.ts` | Guest play, login and saves |
 | `supabase/migrations/` | Database tables and access rules |
-| `tests/` | Database rules, and a browser play-through of the hall |
+| `tests/` | Pricing and database rules, and full play-throughs in a browser |
 
 ## Setup
 
@@ -26,6 +29,8 @@ npm test
 npm run typecheck
 npx playwright install chromium && npm run smoke   # plays the hall in a browser
 ```
+
+Without a Supabase project the game still runs, and saves stay on the device.
 
 In Supabase, turn on anonymous sign-ins and manual linking, and include `{{ .Token }}` in the
 login and email-change templates so players receive a code.

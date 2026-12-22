@@ -2,8 +2,8 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import { MathUtils, Quaternion, Vector3, type Object3D } from "three";
 import { useSpots } from "./models";
-import { CENTRE } from "./Player";
-import { stage, useGame } from "./store";
+import { CENTRE } from "./body";
+import { endThrow, setClips, stage, useGame } from "./store";
 
 // Seconds from the insult.
 const HURL = 1.9, LAND = HURL + 1.1, STOP = LAND + 0.35, WALK_HOME = HURL + 2.1, GET_UP = HURL + 2.5, END = GET_UP + 1.95;
@@ -29,7 +29,7 @@ function walk(o: Object3D, lift: number, from: Vector3, to: Vector3, k: number, 
 
 /** Be rude to the Minister and two guards throw you across the hall. */
 export function GuardScene() {
-  const spot = useSpots();
+  const spot = useSpots("hall");
   const time = useRef(-1);
   const step = useRef(0);
   const from = useRef(new Vector3());
@@ -46,7 +46,7 @@ export function GuardScene() {
   }, [spot]);
 
   useFrame((_, dt) => {
-    const { thrown, setClips, endThrow } = useGame.getState();
+    const { thrown } = useGame.getState();
     const player = stage.player;
     if (!thrown || !player?.group || !player.model) { time.current = -1; return; }
     if (time.current < 0) {

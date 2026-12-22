@@ -1,15 +1,52 @@
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
-import { AnimationMixer, LoopOnce, LoopRepeat, Mesh, type AnimationAction } from "three";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  AnimationMixer, CanvasTexture, LoopOnce, LoopRepeat, Matrix4, Mesh, MeshStandardMaterial, NearestFilter,
+  SRGBColorSpace, type AnimationAction, type Object3D,
+} from "three";
 import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useClips, useModel } from "./models";
 
 const GAITS = new Set(["walk", "run"]);
 const HOLD_LAST_FRAME = new Set(["thrown", "get_up", "shove", "point", "bow"]);
 
+/** The shared palette texture with the tunic's two colours repainted. Cells match PALETTE in the Blender script. */
+function dyed(material: MeshStandardMaterial, [cloth, trim]: [string, string]) {
+  const image = material.map!.image as HTMLImageElement;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const paint = canvas.getContext("2d")!;
+  paint.drawImage(image, 0, 0);
+  [cloth, trim].forEach((colour, i) => { paint.fillStyle = colour; paint.fillRect(i * 8, 48, 8, 8); });
+  const map = new CanvasTexture(canvas);
+  map.flipY = false;
+  map.colorSpace = SRGBColorSpace;
+  map.magFilter = map.minFilter = NearestFilter;
+  map.generateMipmaps = false;
+  const copy = material.clone();
+  copy.map = map;
+  return copy;
+}
+
+/** Hangs a hat on the head bone. Hats are modelled in place, so undo the bone's resting position. */
+function Hat({ id, body, rest }: { id: string; body: Object3D; rest: Object3D }) {
+  const { scene } = useModel(`props/${id}`);
+  useLayoutEffect(() => {
+    rest.updateMatrixWorld(true);
+    const hat = scene.clone();
+    hat.traverse((o) => { if (o instanceof Mesh) o.castShadow = true; });
+    hat.applyMatrix4(new Matrix4().copy(rest.getObjectByName("head")!.matrixWorld).invert());
+    body.getObjectByName("head")!.add(hat);
+    return () => { hat.removeFromParent(); };
+  }, [scene, body, rest]);
+  return null;
+}
+
 /** One character. All of them share a skeleton, so any clip plays on anyone. */
-export function Actor({ model, clip = "idle", speed }: {
+export function Actor({ model, clip = "idle", speed, hat, dye }: {
   model: string;
+  hat?: string | null;
+  dye?: [string, string] | null;
   clip?: string;
   speed?: () => number;      // live playback speed, for matching footsteps to movement
 }) {
@@ -44,6 +81,23 @@ export function Actor({ model, clip = "idle", speed }: {
     playing.current = clip;
   }, [clip, clips, mixer]);
 
+  useLayoutEffect(() => {
+    if (!dye) return;
+    const undo: (() => void)[] = [];
+    body.traverse((o) => {
+      if (!(o instanceof Mesh) || !(o.material instanceof MeshStandardMaterial) || !o.material.map) return;
+      const plain = o.material, copy = dyed(plain, dye);
+      o.material = copy;
+      undo.push(() => { o.material = plain; copy.map?.dispose(); copy.dispose(); });
+    });
+    return () => undo.forEach((f) => f());
+  }, [body, dye]);
+
   useFrame((_, dt) => mixer.update(Math.min(dt, 0.1) * (speed?.() ?? 1)));
-  return <primitive object={body} />;
+  return (
+    <>
+      <primitive object={body} />
+      {hat && <Hat key={hat} id={hat} body={body} rest={scene} />}
+    </>
+  );
 }

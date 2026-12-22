@@ -5,12 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { Actor } from "./Actor";
 import { useStations } from "./Cast";
-import { useSpots } from "./models";
-import { stage, useGame } from "./store";
+import { useSpots, type Spot } from "./models";
+import { CENTRE, FLOAT, LENGTH, RADIUS, ease } from "./body";
+import { Goose } from "./Goose";
+import { dyeColours } from "./progress";
+import type { Place } from "./script";
+import { isBusy, setNear, stage, useGame } from "./store";
 
-const RADIUS = 0.3, LENGTH = 0.5, FLOAT = 0.2;
-/** Height of the controller's centre above the player's feet. */
-export const CENTRE = LENGTH / 2 + RADIUS + FLOAT;
 const REACH = 1.9;                         // how close you must be to talk
 const WALK = 2.6, RUN = 5;                 // metres per second
 const RUN_CLIP_FROM = 3.7, WALK_CLIP_BELOW = 3.4;
@@ -19,14 +20,13 @@ const EYE = 1.1;                           // the camera looks at chest height
 
 type Gait = keyof typeof CLIP_SPEED;
 const { ACTION } = CameraControlsImpl;
-const right = new THREE.Vector3();
+const right = new THREE.Vector3(), forward = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), turned = new THREE.Quaternion();
+const FOV = 50, FOV_SHOT = { wide: 46, tall: 68 };        // a tall screen needs a wider lens to fit a scene in
 CameraControlsImpl.install({ THREE });
 
-/** Move a towards b, the same way at any frame rate. */
-const ease = (a: number, b: number, rate: number, dt: number) => b + (a - b) * Math.exp(-rate * dt);
-
 /** We update the camera ourselves, straight after the player moves, so the two never drift apart. */
-function useFollowCamera(start: THREE.Vector3) {
+function useFollowCamera({ position: start, rotation }: Spot) {
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
   const portrait = useThree((s) => s.size.width < s.size.height);
@@ -42,31 +42,41 @@ function useFollowCamera(start: THREE.Vector3) {
     c.draggingSmoothTime = 0.06;
     c.mouseButtons = { left: ACTION.ROTATE, right: ACTION.ROTATE, middle: ACTION.NONE, wheel: ACTION.DOLLY };
     c.touches = { one: ACTION.TOUCH_ROTATE, two: ACTION.TOUCH_DOLLY_ROTATE, three: ACTION.NONE };
-    void c.setLookAt(start.x, start.y + 2.9, start.z + 5, start.x, start.y + EYE, start.z, false);
+    forward.set(0, 0, 1).applyQuaternion(rotation);           // begin behind the player, whichever way they face
+    void c.setLookAt(start.x - forward.x * 5, start.y + 2.9, start.z - forward.z * 5, start.x, start.y + EYE, start.z, false);
     controls.current = stage.camera = c;
     return () => { c.dispose(); controls.current = stage.camera = null; };
-  }, [camera, canvas, start]);
+  }, [camera, canvas, start, rotation]);
 
   useEffect(() => { void controls.current?.dollyTo(portrait ? 6 : 5.3, false); }, [portrait, start]);
-  return controls;
+  return { controls, reach: portrait ? 6 : 5.3, portrait };
 }
 
-export function Player() {
-  const start = useSpots()("player_start");
-  const stations = useStations();
+export function Player({ place, entry }: { place: Place; entry: string }) {
+  const start = useSpots(place)(entry);
+  const stations = useStations(place);
   const body = useRef<BVHEcctrlApi>(null);
-  const controls = useFollowCamera(start.position);
+  const { controls, reach, portrait } = useFollowCamera(start);
   const [, keys] = useKeyboardControls();
-  const busy = useGame((s) => s.talk !== null || s.thrown);
+  const busy = useGame(isBusy);
+  const hat = useGame((s) => (s.trying?.kind === "hat" ? s.trying.id : s.progress.hat));
+  const dye = useGame((s) => dyeColours(s.trying?.kind === "dye" ? s.trying.id : s.progress.dye));
+  const goose = useGame((s) => s.progress.goose);
   const clip = useGame((s) => s.clips.player);
   // The controller only sees colliders registered before its last render, so we
   // re-render when they change, and hold the player still until there is a floor.
   const ready = useEcctrlStore((s) => s.colliderMeshesArray.length > stations.filter((p) => p.model).length);
   const [gait, setGait] = useState<Gait>("idle");
   const [pace, setPace] = useState(WALK);  // current top speed, eased between walk and run
-  const live = useRef({ pace: WALK, swing: 0, moved: false, look: start.position.clone() });
+  const live = useRef({
+    pace: WALK, swing: 0, moved: false, look: start.position.clone(), chest: EYE,
+    filming: false, eye: new THREE.Vector3(), at: new THREE.Vector3(),
+  });
 
-  useEffect(() => { stage.player = body.current; }, []);
+  useEffect(() => {
+    stage.player = body.current;
+    return () => { stage.player = null; };
+  }, []);
 
   useFrame((three, delta) => {
     const cam = controls.current, group = body.current?.group;
@@ -87,11 +97,45 @@ export function Player() {
       if (Math.abs(now.pace - pace) > 0.03) setPace(now.pace);
 
       now.moved ||= speed > 0.5;
-      if (!now.moved) body.current?.model?.quaternion.copy(start.rotation); // face the throne at first
+      if (!now.moved) body.current?.model?.quaternion.copy(start.rotation);
     }
     setGait((g) => speed < 0.3 ? "idle"
       : speed > RUN_CLIP_FROM ? "run"
       : speed < WALK_CLIP_BELOW || g === "idle" ? "walk" : g);
+
+    // A film, or a day at the desk, takes the camera. Afterwards it glides back from wherever it was.
+    const lens = three.camera as THREE.PerspectiveCamera, shot = stage.shot;
+    const fov = shot ? (portrait ? FOV_SHOT.tall : FOV_SHOT.wide) : FOV;
+    if (Math.abs(lens.fov - fov) > 0.01) {
+      lens.fov = shot?.cut ? fov : ease(lens.fov, fov, 5, dt);
+      lens.updateProjectionMatrix();
+    }
+    if (shot) {
+      if (!now.filming) {
+        now.filming = true;
+        now.eye.copy(lens.position);
+        now.at.copy(now.look).setY(now.look.y + EYE);
+      }
+      const k = shot.cut ? 1 : 1 - Math.exp(-3.5 * Math.min(delta, 0.1));
+      now.eye.lerp(shot.eye, k);
+      now.at.lerp(shot.at, k);
+      lens.position.copy(now.eye);
+      lens.lookAt(now.at);
+      return;
+    }
+    if (now.filming) {
+      now.filming = false;
+      void cam.setLookAt(...now.eye.toArray(), ...now.at.toArray(), false);
+      void cam.dollyTo(reach, true);
+      void cam.rotatePolarTo(1.2, true);
+      now.look.copy(now.at).setY(now.at.y - EYE);
+    }
+    const { shop } = useGame.getState();
+    if (shop && body.current?.model) {     // turn round and show off what you're trying on
+      turned.setFromAxisAngle(UP, Math.atan2(lens.position.x - x, lens.position.z - z));
+      body.current.model.quaternion.slerp(turned, 1 - Math.exp(-7 * dt));
+    }
+    now.chest = ease(now.chest, shop && portrait ? 0.1 : EYE, 5, dt);  // clear of the shop's shelf
 
     // Heading left or right gently swings the camera, so one thumb is enough. Never while you're looking around.
     right.setFromMatrixColumn(three.camera.matrixWorld, 0);
@@ -103,19 +147,22 @@ export function Player() {
     now.look.x = ease(now.look.x, x, 14, dt);
     now.look.z = ease(now.look.z, z, 14, dt);
     now.look.y = ease(now.look.y, y - CENTRE, 7, dt);  // softer, so steps don't bump the view
-    void cam.moveTo(now.look.x, now.look.y + EYE, now.look.z, false);
+    void cam.moveTo(now.look.x, now.look.y + now.chest, now.look.z, false);
     cam.update(Math.min(delta, 0.1));
 
     if (busy) return;
-    let near = null, best = REACH;
+    let near = null, best = 1;
     for (const s of stations) {
-      const d = Math.hypot(s.position.x - x, s.position.z - z);
+      const d = Math.hypot(s.position.x - x, s.position.z - z) / (s.reach ?? REACH);
       if (d < best) { best = d; near = s.id; }
     }
-    useGame.getState().setNear(near);
+    setNear(near);
   });
 
-  return (
+  const shopping = useGame((s) => s.shop !== null);
+  useEffect(() => { void controls.current?.dollyTo(shopping ? (portrait ? 4.8 : 3.6) : reach, true); }, [controls, shopping, reach, portrait]);
+
+  return (<>
     <BVHEcctrl
       ref={body}
       position={[start.position.x, start.position.y + CENTRE + 0.05, start.position.z]}
@@ -130,10 +177,13 @@ export function Player() {
         <Actor
           model="apprentice"
           clip={clip ?? gait}
+          hat={hat}
+          dye={dye}
           speed={() => (clip || gait === "idle" ? 1 : Math.max(0.6,
             Math.hypot(characterStatus.linvel.x, characterStatus.linvel.z) / CLIP_SPEED[gait]))}
         />
       </group>
     </BVHEcctrl>
-  );
+    {goose && <Goose />}
+  </>);
 }

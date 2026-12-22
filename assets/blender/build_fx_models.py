@@ -10,7 +10,8 @@ WHAT IT MAKES (in OUTPUT_DIR)
   animations.glb        every clip, once. Play these on any character
   props/*.glb           furniture and set pieces
   hall.glb              the furnished trading hall, with SPOT_ marker empties
-  hall_collision.glb    invisible simple boxes for the player to bump into
+  town.glb              the town square outside, with its own SPOT_ markers
+  *_collision.glb       invisible simple boxes for the player to bump into
   fx_models.blend       everything, ready to edit (FX_BLEND overrides where it goes)
 
 HOW TO REFINE
@@ -50,6 +51,10 @@ PALETTE = {
     "wood": "9C6B3F", "wood_dark": "6A4527", "wood_light": "C08F5A", "parchment": "EFDDB0",
     "flame": "FFB43B", "flame_core": "FFE99A", "window": "FFE3A0", "rug": "8E2335",
     "book_a": "3E6B8A", "book_b": "A5522F", "book_c": "5A7A3E", "slate": "2E3440",
+    "grass": "8DB255", "grass_dark": "6E9A45", "leaf": "5F9147", "leaf_dark": "4A7A3F",
+    "path": "CDB58A", "path_light": "DECBA4", "water": "6FC3D8", "foam": "DDF3F5",
+    "plaster": "F1E4CB", "plaster_warm": "EBCBA0", "roof_red": "B5523B", "roof_blue": "4B6A9B",
+    "roof_dark": "6B4F4A", "hill": "7FA65C", "hill_far": "9DBB82", "blossom": "EFA3B4",
 }
 
 # ----------------------------------------------------------------- materials
@@ -133,6 +138,25 @@ class Blocks:
         bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=r,
                               radius2=r if r2 is None else r2, depth=h)
         self._add(bm, at, rot, color, bone, glow)
+
+    def prism(self, at, size, color, turn=0):
+        """A roof shape. The ridge runs along x; `at` is the middle of its base."""
+        w, d, h = size[0] / 2, size[1] / 2, size[2]
+        bm = bmesh.new()
+        v = [bm.verts.new(c) for c in ((-w, -d, 0), (w, -d, 0), (w, d, 0), (-w, d, 0), (-w, 0, h), (w, 0, h))]
+        for f in ((0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4), (3, 2, 1, 0)):
+            bm.faces.new([v[i] for i in f])
+        self._add(bm, at, (0, 0, turn), color, "root", False)
+
+    def merge(self, other, at=(0, 0, 0), deg=0, scale=1, bone=None):
+        """Add a copy of another set of blocks to this one."""
+        m = Matrix.Translation(at) @ Matrix.Rotation(math.radians(deg), 4, "Z") @ Matrix.Scale(scale, 4)
+        base = len(self.v)
+        self.v += [m @ v for v in other.v]
+        self.vbone += [bone or n for n in other.vbone]
+        self.f += [[base + i for i in f] for f in other.f]
+        self.fcol += other.fcol
+        self.fmat += other.fmat
 
     def build(self, coll, rig=None):
         me = bpy.data.meshes.new(self.name)
@@ -351,9 +375,60 @@ def make_king(b):
         b.box((x, -.23, 1.47), (.04, .02, .04), "magic", "head", rot=(0, 45, 0))
     b.box((0, 0, 1.51), (.36, .34, .06), "crimson_dark", "head")
 
+def make_farmer(b):
+    body(b, skin="skin", top="wood_light", sleeve="ermine", legs="book_a", boots="boots", belly=.34, brow="grey_hair")
+    for x in (.13, -.13):
+        b.box((x, -.175, .84), (.07, .02, .36), "book_a", "spine")
+    b.box((0, 0, .60), (.50, .37, .10), "book_a", "spine")
+    b.box((0, -.20, 1.08), (.34, .08, .14), "grey_hair", "head")
+    h = Blocks("h"); prop_hat_straw(h); b.merge(h, bone="head")
+
+def make_traveller(b):
+    body(b, skin="skin_dark", top="mail", robe="mail", sleeve="mail", belly=.30)
+    b.box((0, .02, 1.44), (.52, .50, .16), "slate", "head", top=.8)
+    b.box((0, .20, 1.24), (.52, .10, .46), "slate", "head")
+    for x in (.24, -.24):
+        b.box((x, .03, 1.24), (.06, .44, .46), "slate", "head")
+    b.box((0, -.215, 1.12), (.36, .04, .13), "crimson_dark", "head")
+    b.box((0, 0, 1.00), (.56, .42, .12), "slate", "spine")
+    b.box((0, .20, .58), (.58, .05, .84), "slate", "spine", top=.8)
+    b.box((0, -.17, .97), (.09, .03, .09), "magic", "spine", rot=(0, 45, 0))
+
+def make_baker(b):
+    body(b, skin="skin_pale", top="ermine", legs="wood_dark", belly=.42, brow="hair")
+    b.box((0, -.20, .70), (.34, .06, .42), "parchment", "spine")
+    b.box((0, 0, .60), (.50, .45, .05), "wood_light", "spine")
+    b.box((0, 0, 1.46), (.46, .44, .12), "white", "head")
+    b.box((0, .01, 1.61), (.56, .54, .22), "white", "head", bevel=.07)
+    b.box((0, -.235, 1.145), (.26, .05, .05), "hair", "head")
+    for x in (.14, -.14):
+        b.box((x, -.215, 1.18), (.07, .02, .05), "blush", "head")
+
+def make_hatter(b):
+    body(b, skin="skin", top="robe", sleeve="robe", legs="ink", belly=.28, brow="orange")
+    b.box((0, -.15, .84), (.16, .02, .32), "ermine", "spine")
+    b.box((0, -.165, .97), (.20, .04, .08), "star", "spine")
+    b.box((0, .20, 1.28), (.47, .08, .34), "orange", "head")
+    for x in (.24, -.24):
+        b.box((x, 0, 1.28), (.06, .30, .24), "orange", "head")
+    for i, c in enumerate(("ink", "crimson", "teal")):                    # three hats at once
+        b.box((0, 0, 1.46 + i * .20), (.56 - i * .08, .54 - i * .08, .05), c, "head")
+        b.box((0, 0, 1.56 + i * .20), (.38 - i * .05, .36 - i * .05, .16), c, "head")
+
+def make_dyer(b):
+    body(b, skin="skin_dark", top="ermine", sleeve="blossom", robe="frost", hand="robe", belly=.30, brow="ink")
+    b.box((0, -.17, .72), (.32, .04, .40), "sand", "spine")
+    for x, z, c in ((-.08, .82, "crimson"), (.07, .70, "teal"), (-.03, .60, "star")):
+        b.box((x, -.195, z), (.09, .02, .08), c, "spine")
+    b.box((0, .01, 1.46), (.48, .46, .12), "ink", "head")
+    b.box((0, .20, 1.24), (.46, .09, .44), "ink", "head")
+    b.box((0, .06, 1.60), (.24, .24, .18), "ink", "head", bevel=.05)
+    b.box((0, 0, 1.42), (.50, .48, .06), "star", "head")
+
 CHARACTERS = {"apprentice": make_apprentice, "wizard": make_wizard, "minister": make_minister,
               "guard": make_guard, "merchant": make_merchant, "courier": make_courier,
-              "king": make_king}
+              "king": make_king, "farmer": make_farmer, "traveller": make_traveller, "baker": make_baker,
+              "hatter": make_hatter, "dyer": make_dyer}
 
 # ---------------------------------------------------------------- animations
 # Angles are degrees around world axes, relative to the parent bone.
@@ -678,6 +753,56 @@ def prop_banner_tidewick(b):                      # Tidewick: a scallop shell
               "shell" if i % 2 == 0 else "ermine", rot=(0, a, 0), top=3.2)
     b.box((0, -.10, -1.10), (.24, .03, .08), "shell")
 
+# Hats are modelled in place on a character's head, so the game can hang them on the "head" bone.
+def prop_hat_straw(b):
+    b.cyl((0, 0, 1.46), .46, .05, "sand", sides=12)
+    b.cyl((0, 0, 1.56), .27, .20, "sand", sides=10, r2=.22)
+    b.cyl((0, 0, 1.51), .28, .06, "crimson", sides=10, r2=.27)
+
+def prop_hat_feather(b):
+    b.box((0, 0, 1.50), (.52, .50, .13), "teal", top=.86)
+    b.box((0, -.27, 1.46), (.34, .16, .035), "teal_dark")
+    b.box((0, 0, 1.45), (.53, .51, .04), "teal_dark")
+    b.box((-.25, .06, 1.68), (.03, .12, .36), "plume", rot=(-26, -8, 0))
+
+def prop_hat_jester(b):
+    b.box((0, 0, 1.47), (.53, .51, .10), "star")
+    b.box((0, 0, 1.55), (.44, .42, .12), "crimson")
+    for x, c in ((-1, "crimson"), (1, "robe")):
+        b.box((.20 * x, 0, 1.68), (.26, .26, .24), c, rot=(0, 32 * x, 0), top=.7)
+        b.box((.39 * x, 0, 1.74), (.17, .17, .22), c, rot=(0, 82 * x, 0), top=.5)
+        b.cyl((.52 * x, 0, 1.70), .055, .09, "gold", sides=8)
+    b.box((0, .06, 1.72), (.22, .22, .26), "star", top=.4)
+    b.cyl((0, .06, 1.88), .055, .09, "gold", sides=8)
+
+def prop_hat_wizard(b):
+    b.cyl((0, 0, 1.45), .44, .05, "teal_dark", sides=8, rot=(0, 0, 22.5))
+    b.box((0, 0, 1.55), (.44, .42, .18), "teal", top=.82)
+    b.box((0, 0, 1.50), (.46, .44, .05), "star")
+    b.box((.02, .03, 1.71), (.30, .30, .18), "teal", rot=(-8, 6, 0), top=.75)
+    b.box((.06, .09, 1.86), (.19, .19, .16), "teal", rot=(-22, 16, 0), top=.6)
+    b.box((-.08, -.215, 1.59), (.07, .02, .07), "star", rot=(0, 45, 0))
+
+def prop_hat_crown(b):
+    b.box((0, 0, 1.47), (.51, .49, .10), "gold")
+    for x, y in ((-.21, -.21), (0, -.21), (.21, -.21), (-.21, .21), (0, .21), (.21, .21), (-.21, 0), (.21, 0)):
+        b.box((x, y, 1.57), (.09, .08, .13), "gold", top=.35)
+    for x, c in ((-.15, "magic"), (0, "plume"), (.15, "magic")):
+        b.box((x, -.25, 1.47), (.05, .02, .05), c, rot=(0, 45, 0))
+
+def prop_goose(b):
+    b.box((0, .04, .30), (.24, .42, .22), "white", bevel=.04)
+    b.box((0, .28, .37), (.14, .14, .10), "white", rot=(25, 0, 0))
+    for x in (-.13, .13):
+        b.box((x, .08, .32), (.04, .30, .14), "grey_hair")
+        b.box((x * .5, .02, .10), (.035, .035, .20), "orange")
+        b.box((x * .5, -.03, .015), (.10, .14, .03), "orange")
+    b.box((0, -.15, .52), (.10, .10, .36), "white")
+    b.box((0, -.18, .73), (.13, .17, .12), "white", bevel=.02)
+    b.box((0, -.30, .715), (.07, .11, .045), "orange")
+    for x in (-.068, .068):
+        b.box((x, -.21, .755), (.01, .03, .03), "ink")
+
 PROPS = {n[5:]: f for n, f in list(globals().items()) if n.startswith("prop_")}
 
 # ---------------------------------------------------------------------- hall
@@ -754,6 +879,13 @@ def turn(ob, x, y, z, deg):
     ob.location = (x, y, z)
     ob.rotation_euler = (0, 0, math.radians(deg))
 
+def place_spots(spots, coll):
+    for name, (x, y, z, deg) in spots.items():
+        e = bpy.data.objects.new(name, None)
+        e.empty_display_type, e.empty_display_size = "SINGLE_ARROW", .5
+        coll.objects.link(e)
+        turn(e, x, y, z, deg)
+
 def make_hall(coll, solid_coll, meshes):
     b = Blocks("floor"); shell_floor(b); b.build(coll)
     for i, (name, (length, x, y, deg, win)) in enumerate(WALLS.items()):
@@ -764,11 +896,7 @@ def make_hall(coll, solid_coll, meshes):
         ob = bpy.data.objects.new(f"{prop}_{i:02d}", meshes[prop])         # shares the prop's mesh
         coll.objects.link(ob)
         turn(ob, x, y, z, deg)
-    for name, (x, y, z, deg) in SPOTS.items():
-        e = bpy.data.objects.new(name, None)
-        e.empty_display_type, e.empty_display_size = "SINGLE_ARROW", .5
-        coll.objects.link(e)
-        turn(e, x, y, z, deg)
+    place_spots(SPOTS, coll)
     c = Blocks("collision")
     c.box((0, 0, -.25), (W, D, .5 + .03), "stone", bevel=0)
     c.box((0, 4.55, DAIS_Z / 2), (6.0, 2.9, DAIS_Z), "stone", bevel=0)
@@ -781,6 +909,285 @@ def make_hall(coll, solid_coll, meshes):
         if prop in SOLID:
             sx, sy, sz = SOLID[prop]
             c.box((x, y, z + sz / 2), (sx, sy, sz), "stone", rot=(0, 0, deg), bevel=0)
+    c.build(solid_coll).display_type = "WIRE"
+
+# ---------------------------------------------------------------------- town
+# Same rules as props: pieces face -Y, sit on z = 0. The trading house is north (+Y), the gate south.
+STRAIGHT = dict(bevel=0)
+
+def piece_house(b, w=4.6, d=4.0, h=2.9, wall="plaster", roof="roof_red", door=-.9):
+    b.box((0, 0, .15), (w + .12, d + .12, .30), "stone_dark", **STRAIGHT)
+    b.box((0, 0, h / 2 + .1), (w, d, h), wall, **STRAIGHT)
+    for x in (-w / 2, w / 2):                                             # timber frame
+        for y in (-d / 2, d / 2):
+            b.box((x, y, h / 2 + .1), (.20, .20, h), "wood_dark", **STRAIGHT)
+    for y in (-d / 2 - .03, d / 2 + .03):
+        for z in (h * .56, h + .02):
+            b.box((0, y, z), (w, .08, .14), "wood_dark", **STRAIGHT)
+    b.prism((0, 0, h + .08), (w + .7, d + .9, 1.9), roof)
+    b.prism((0, 0, h + .10), (w + .76, d * .80, 1.55), wall)
+    b.box((w * .28, d * .18, h + 1.5), (.5, .5, 1.5), "stone", **STRAIGHT)   # chimney
+    b.box((w * .28, d * .18, h + 2.28), (.62, .62, .14), "stone_dark", **STRAIGHT)
+    f = -d / 2
+    b.box((door, f - .03, .98), (1.06, .10, 1.86), "wood_dark", **STRAIGHT)
+    b.box((door, f - .07, .95), (.86, .08, 1.72), "wood", **STRAIGHT)
+    b.box((door + .28, f - .13, .95), (.07, .06, .07), "gold", **STRAIGHT)
+    b.box((door, f - .30, .08), (1.2, .5, .16), "stone", **STRAIGHT)
+    for x, z in ((-door, 1.02), (-door, 2.32), (door, 2.32)):
+        b.box((x, f - .03, z), (.92, .10, .84), "wood_dark", **STRAIGHT)
+        b.box((x, f - .06, z), (.74, .08, .66), "window", glow=True, **STRAIGHT)
+        b.box((x, f - .09, z), (.06, .06, .66), "wood_dark", **STRAIGHT)
+        b.box((x, f - .09, z), (.74, .06, .06), "wood_dark", **STRAIGHT)
+    b.box((-door, f - .20, .54), (.96, .26, .18), "wood", **STRAIGHT)       # flower box
+    for i in range(5):
+        b.box((-door - .36 + i * .18, f - .20, .69), (.13, .16, .15), ("blossom", "leaf", "star")[i % 3], **STRAIGHT)
+
+def piece_trading_house(b):
+    w, d, h = 13.0, 6.0, 6.2
+    b.box((0, 0, h / 2), (w, d, h), "stone", **STRAIGHT)
+    b.box((0, 0, .35), (w + .3, d + .3, .70), "stone_dark", **STRAIGHT)
+    b.box((0, 0, h), (w + .6, d + .6, .40), "stone_light", **STRAIGHT)
+    b.prism((0, 0, h + .2), (w + .5, d + .5, 2.2), "roof_blue")
+    f = -d / 2
+    for i, z in enumerate((.10, .20, .30)):                                # low, wide steps
+        b.box((0, f - 1.55 + i * .28, z / 2), (6.6 - i * .4, 1.9 - i * .5, z), "stone_light", **STRAIGHT)
+    for x in (-2.9, -1.9, 1.9, 2.9):                                      # columns and pediment
+        b.cyl((x, f - .95, 2.55), .24, 4.3, "stone_light", r2=.21)
+        b.box((x, f - .95, .45), (.62, .62, .26), "stone_dark", **STRAIGHT)
+        b.box((x, f - .95, 4.72), (.62, .62, .20), "stone_dark", **STRAIGHT)
+    b.box((0, f - .72, 5.02), (6.9, 1.5, .42), "stone_light", **STRAIGHT)
+    b.prism((0, f - .72, 5.23), (1.5, 6.9, 1.5), "stone_light", turn=90)
+    b.prism((0, f - .74, 5.33), (1.56, 5.3, 1.1), "crimson", turn=90)
+    b.cyl((0, f - 1.54, 5.75), .36, .08, "gold", sides=12, rot=(90, 0, 0))
+    b.box((0, f - 1.60, 5.75), (.30, .06, .30), "crimson", rot=(0, 45, 0), **STRAIGHT)
+    d2 = Blocks("door"); prop_door(d2); b.merge(d2, (0, f - .02, .30), 0, .92)
+    for x in (-4.9, 4.9):
+        for z in (1.9, 4.4):
+            b.box((x, f - .04, z), (1.36, .12, 1.7), "stone_dark", **STRAIGHT)
+            b.box((x, f - .08, z), (1.08, .10, 1.42), "window", glow=True, **STRAIGHT)
+            b.box((x, f - .13, z), (.07, .06, 1.42), "slate", **STRAIGHT)
+            b.box((x, f - .13, z), (1.08, .06, .07), "slate", **STRAIGHT)
+    for x, make in ((-3.75, prop_banner_aurelia), (3.75, prop_banner_aurelia)):
+        n = Blocks("n"); make(n); b.merge(n, (x, f - .06, 4.7), 0, .85)
+
+def piece_stall(b, a="crimson", c="ermine"):
+    b.box((0, 0, .45), (2.2, .80, .90), "wood", **STRAIGHT)
+    b.box((0, 0, .93), (2.36, .94, .08), "wood_light", **STRAIGHT)
+    for i in range(6):
+        b.box((-.92 + i * .368, -.42, .45), (.33, .05, .80), "wood_light" if i % 2 else "wood", **STRAIGHT)
+    for x in (-1.1, 1.1):
+        b.box((x, -.42, 1.15), (.09, .09, 2.3), "wood_dark", **STRAIGHT)
+        b.box((x, .55, 1.30), (.09, .09, 2.6), "wood_dark", **STRAIGHT)
+    for i in range(6):                                                    # striped awning
+        x = -1.05 + i * .42
+        b.box((x, .02, 2.48), (.42, 1.45, .06), a if i % 2 else c, rot=(15, 0, 0), **STRAIGHT)
+        b.box((x, -.70, 2.20), (.42, .04, .20), a if i % 2 else c, **STRAIGHT)
+
+def goods_hats(b):
+    for x, make in ((-.66, prop_hat_straw), (0, prop_hat_feather), (.66, prop_hat_jester)):
+        h = Blocks("h"); make(h)
+        b.cyl((x, 0, 1.03), .13, .14, "wood_dark", r2=.10)
+        b.merge(h, (x, 0, .97 - 1.38 * .62 + .12), 0, .62)
+
+def goods_cloth(b):
+    for i, c in enumerate(("crimson", "frost", "star", "robe", "teal", "blossom")):
+        b.cyl((-.78 + i * .31, 0, 1.08), .13, .62, c, rot=(90, 0, 0))
+        b.cyl((-.78 + i * .31, 0, 1.08), .04, .64, "wood_dark", rot=(90, 0, 0), sides=6)
+
+def goods_pies(b):
+    for i in range(7):
+        x, y, z = -.72 + (i % 4) * .48, -.16 if i < 4 else .18, 1.02
+        b.cyl((x, y, z), .15, .10, "wood_light", r2=.19)
+        b.cyl((x, y, z + .07), .19, .05, "sand", r2=.12)
+        b.box((x, y, z + .11), (.05, .05, .03), "crimson", **STRAIGHT)
+
+def piece_sign(b, icon):
+    b.box((0, 0, 1.4), (.12, .12, 2.8), "wood_dark", **STRAIGHT)
+    b.box((.42, 0, 2.66), (.90, .08, .08), "wood_dark", **STRAIGHT)
+    b.box((.50, 0, 2.16), (.80, .07, .70), "wood_light", **STRAIGHT)
+    b.box((.50, 0, 2.16), (.70, .09, .60), "parchment", **STRAIGHT)
+    for y in (-.06, .06):
+        if icon == "hat":
+            b.box((.50, y, 2.06), (.50, .03, .07), "crimson", **STRAIGHT)
+            b.box((.50, y, 2.19), (.28, .03, .22), "crimson", **STRAIGHT)
+        elif icon == "cloth":
+            for i, c in enumerate(("crimson", "frost", "star")):
+                b.box((.32 + i * .18, y, 2.16), (.14, .03, .40), c, **STRAIGHT)
+        elif icon == "pie":
+            b.box((.50, y, 2.08), (.44, .03, .14), "wood_light", **STRAIGHT)
+            b.box((.50, y, 2.19), (.50, .03, .10), "orange", **STRAIGHT)
+        else:                                                             # goose
+            b.box((.46, y, 2.10), (.34, .03, .18), "white", **STRAIGHT)
+            b.box((.63, y, 2.24), (.08, .03, .24), "white", **STRAIGHT)
+            b.box((.70, y, 2.33), (.10, .03, .05), "orange", **STRAIGHT)
+
+def piece_fountain(b):
+    b.cyl((0, 0, .06), 2.1, .12, "stone_dark", sides=12)
+    b.cyl((0, 0, .32), 1.75, .52, "stone", sides=12)
+    b.cyl((0, 0, .585), 1.52, .02, "water", sides=12)
+    b.cyl((0, 0, .85), .26, 1.1, "stone_light", r2=.20)
+    b.cyl((0, 0, 1.46), .30, .22, "stone", r2=.78, sides=10)
+    b.cyl((0, 0, 1.575), .68, .02, "water", sides=10)
+    b.cyl((0, 0, 1.75), .12, .40, "stone_light")
+    b.cyl((0, 0, 2.05), .30, .08, "gold", sides=12, rot=(90, 0, 25))        # a coin, of course
+    b.cyl((0, 0, 2.05), .20, .11, "gold_dark", sides=12, rot=(90, 0, 25))
+    for a in range(6):
+        t = math.radians(a * 60)
+        b.box((math.cos(t) * .80, math.sin(t) * .80, 1.08), (.07, .07, .95), "foam", rot=(0, 0, a * 60), top=.6, **STRAIGHT)
+
+def piece_tree(b, s=1.0, c="leaf", d="leaf_dark"):
+    b.box((0, 0, .7 * s), (.30 * s, .30 * s, 1.4 * s), "wood_dark", **STRAIGHT)
+    b.box((0, 0, 1.9 * s), (1.7 * s, 1.7 * s, 1.3 * s), c, bevel=.12)
+    b.box((.12 * s, -.08 * s, 2.75 * s), (1.15 * s, 1.15 * s, .9 * s), d, bevel=.10)
+    b.box((-.62 * s, .42 * s, 1.55 * s), (.8 * s, .8 * s, .7 * s), d, bevel=.08)
+
+def piece_pine(b, s=1.0):
+    b.box((0, 0, .4 * s), (.26 * s, .26 * s, .8 * s), "wood_dark", **STRAIGHT)
+    for i, (r, z) in enumerate(((1.05, 1.15), (.82, 1.95), (.55, 2.7))):
+        b.cyl((0, 0, z * s), r * s, 1.2 * s, "leaf_dark" if i % 2 else "leaf", sides=7, r2=.08 * s, rot=(0, 0, i * 20))
+
+def piece_lamp(b):
+    b.box((0, 0, .10), (.34, .34, .20), "stone_dark", **STRAIGHT)
+    b.box((0, 0, 1.35), (.09, .09, 2.5), "steel_dark", **STRAIGHT)
+    b.box((0, 0, 2.75), (.26, .26, .34), "flame_core", glow=True, **STRAIGHT)
+    b.box((0, 0, 2.97), (.36, .36, .10), "steel_dark", top=.4, **STRAIGHT)
+
+def piece_fence(b, n=3):
+    for i in range(n + 1):
+        b.box((i - n / 2, 0, .42), (.12, .12, .84), "wood_dark", **STRAIGHT)
+    for z in (.34, .66):
+        b.box((0, 0, z), (n, .07, .10), "wood_light", **STRAIGHT)
+
+def piece_cart(b):
+    b.box((0, 0, .72), (1.1, 1.9, .10), "wood", **STRAIGHT)
+    for x in (-.55, .55):
+        b.box((x, 0, .92), (.07, 1.9, .34), "wood_light", **STRAIGHT)
+        b.cyl((x * 1.22, .1, .48), .48, .10, "wood_dark", sides=10, rot=(0, 90, 0))
+        b.cyl((x * 1.24, .1, .48), .12, .14, "gold_dark", sides=8, rot=(0, 90, 0))
+        b.box((x * .8, -1.45, .70), (.07, 1.1, .07), "wood_dark", **STRAIGHT)
+    for x, y, c in ((-.22, .45, "sand"), (.24, .5, "orange"), (-.05, -.15, "sand"), (.26, -.45, "crimson"), (-.28, -.6, "teal")):
+        b.box((x, y, 1.02), (.44, .46, .50), c, bevel=.06, top=.8)
+
+def piece_gate(b):
+    for x in (-2.7, 2.7):
+        b.cyl((x, 0, 2.3), 1.05, 4.6, "stone", sides=10)
+        b.cyl((x, 0, 4.7), 1.22, .36, "stone_dark", sides=10)
+        b.cyl((x, 0, 5.7), 1.30, 1.8, "roof_blue", sides=10, r2=0)
+    b.box((0, 0, 4.0), (3.6, .9, 1.0), "stone", **STRAIGHT)
+    b.box((0, 0, 4.6), (3.6, 1.1, .24), "stone_dark", **STRAIGHT)
+    b.box((0, .48, 3.9), (.8, .06, .8), "crimson", **STRAIGHT)
+    b.box((0, .52, 3.9), (.36, .06, .36), "gold", rot=(0, 45, 0), **STRAIGHT)
+    for s in (-1, 1):
+        b.box((s * 9.4, 0, 1.5), (11.6, .7, 3.0), "stone", **STRAIGHT)
+        b.box((s * 9.4, 0, 3.05), (11.6, .9, .20), "stone_dark", **STRAIGHT)
+        for i in range(8):
+            b.box((s * (4.2 + i * 1.45), 0, 3.35), (.7, .8, .42), "stone", **STRAIGHT)
+
+def piece_castle(b):
+    """A far-off keep on the hill. Only ever seen from a distance."""
+    b.box((0, 0, 6), (13, 6, 12), "stone_light", **STRAIGHT)
+    for x, h, r in ((-8, 15, 2.4), (8, 17, 2.4), (-3, 20, 2.0), (3.6, 23, 2.2)):
+        b.cyl((x, 0, h / 2), r, h, "stone_light", sides=8)
+        b.cyl((x, 0, h + 2.4), r * 1.3, 4.8, "roof_blue", sides=8, r2=0)
+        b.box((x, 0, h + 5.4), (.10, .10, 1.6), "gold_dark", **STRAIGHT)
+        b.box((x + .7, 0, h + 5.8), (1.3, .08, .7), "crimson", **STRAIGHT)
+
+TOWN_BUILDINGS = [  # name, piece, options, x, y, turn (0 faces the gate)
+    ("trading_house", piece_trading_house, {}, 0, 13.0, 0),
+    ("house_hatter", piece_house, dict(roof="roof_red"), -11.4, 3.2, 90),
+    ("house_goose", piece_house, dict(roof="roof_dark", wall="plaster_warm", door=.9), -11.4, -4.6, 90),
+    ("house_dyer", piece_house, dict(roof="roof_blue", door=.9), 11.4, 3.2, -90),
+    ("house_baker", piece_house, dict(roof="roof_red", wall="plaster_warm"), 11.4, -4.6, -90),
+    ("house_nw", piece_house, dict(roof="roof_dark", h=3.6), -11.0, 10.4, 45),
+    ("house_ne", piece_house, dict(roof="roof_red", h=3.6, wall="plaster_warm"), 11.0, 10.4, -45),
+    ("gate", piece_gate, {}, 0, -14.0, 0),
+]
+TOWN_DECOR = [  # piece, options, x, y, turn, scale
+    (piece_fountain, {}, 0, 1.0, 0, 1),
+    (piece_stall, dict(a="crimson"), -7.4, 3.2, 90, 1), (goods_hats, {}, -7.4, 3.2, 90, 1),
+    (piece_stall, dict(a="frost"), 7.4, 3.2, -90, 1), (goods_cloth, {}, 7.4, 3.2, -90, 1),
+    (piece_stall, dict(a="orange"), 7.4, -4.6, -90, 1), (goods_pies, {}, 7.4, -4.6, -90, 1),
+    (piece_sign, dict(icon="hat"), -6.6, 1.5, 90, 1), (piece_sign, dict(icon="cloth"), 6.6, 4.9, -90, 1),
+    (piece_sign, dict(icon="pie"), 6.6, -2.9, -90, 1), (piece_sign, dict(icon="goose"), -6.0, -7.2, 90, 1),
+    (piece_fence, dict(n=3), -6.3, -4.6, 90, 1), (piece_fence, dict(n=3), -7.8, -3.1, 0, 1),
+    (piece_fence, dict(n=3), -7.8, -6.1, 0, 1),
+    (piece_cart, {}, 4.6, -9.6, 35, 1),
+    (piece_lamp, {}, -2.6, -6.5, 0, 1), (piece_lamp, {}, 2.6, -3.6, 0, 1),
+    (piece_lamp, {}, -4.0, 5.6, 0, 1), (piece_lamp, {}, 4.0, 5.6, 0, 1),
+    (piece_tree, {}, -5.6, 8.2, 20, 1), (piece_tree, dict(c="blossom", d="blossom"), 5.8, 8.0, 50, .9),
+    (piece_tree, dict(c="blossom", d="blossom"), -4.6, -9.8, 10, .95), (piece_tree, {}, 9.6, -9.8, 30, 1.1),
+    (piece_tree, {}, -9.8, -10.4, 70, 1.15), (piece_pine, {}, -13.6, -9.0, 0, 1.3), (piece_pine, {}, 13.4, -9.6, 0, 1.2),
+    (piece_pine, {}, -14.2, 7.0, 0, 1.4), (piece_pine, {}, 14.4, 7.2, 0, 1.3), (piece_pine, {}, -15.0, -.6, 0, 1.2),
+    (piece_pine, {}, 15.0, -.8, 0, 1.4), (piece_pine, {}, -8.6, 14.5, 0, 1.5), (piece_pine, {}, 8.8, 14.6, 0, 1.4),
+    (prop_barrel, {}, 8.8, -6.6, 0, 1), (prop_barrel, {}, 9.3, -6.1, 0, .9), (prop_crate, {}, -9.0, 5.2, 15, 1),
+    (prop_crate, {}, 8.9, 1.2, -12, 1), (piece_castle, {}, 15, 45, 0, 1.1),
+]
+TOWN_SPOTS = {
+    "SPOT_gate": (0, -10.6, 0, 180), "SPOT_pip": (1.5, -6.4, 0, -20), "SPOT_house_out": (0, 7.0, 0, 0),
+    "SPOT_house_door": (0, 9.3, .30, 0), "SPOT_hatter": (-8.35, 3.2, 0, 90), "SPOT_dyer": (8.35, 3.2, 0, -90),
+    "SPOT_baker": (8.35, -4.6, 0, -90), "SPOT_bram": (-5.6, -5.6, 0, 80),
+    "SPOT_goose_a": (-7.2, -4.0, 0, 40), "SPOT_goose_b": (-8.4, -5.2, 0, 130), "SPOT_goose_c": (-7.3, -5.4, 0, 90),
+}
+TOWN_SOLID = [  # x, y, width, depth, height, turn
+    (0, 13, 13.3, 6.3, 7, 0), (-11.4, 3.2, 4.7, 4.1, 5, 90), (-11.4, -4.6, 4.7, 4.1, 5, 90), (11.4, 3.2, 4.7, 4.1, 5, 90),
+    (11.4, -4.6, 4.7, 4.1, 5, 90), (-11, 10.4, 4.7, 4.1, 5, 45), (11, 10.4, 4.7, 4.1, 5, -45),
+    (-7.4, 3.2, 2.4, 1.0, 2.6, 90), (7.4, 3.2, 2.4, 1.0, 2.6, 90), (7.4, -4.6, 2.4, 1.0, 2.6, 90),
+    (-7.8, -4.6, 3.2, 3.2, 1.6, 0), (4.6, -9.6, 1.5, 2.2, 1.6, 35),
+    (-5.6, 8.2, .5, .5, 3, 0), (5.8, 8.0, .5, .5, 3, 0), (-4.6, -9.8, .5, .5, 3, 0), (9.6, -9.8, .5, .5, 3, 0), (-9.8, -10.4, .5, .5, 3, 0),
+    (-2.6, -6.5, .3, .3, 3, 0), (2.6, -3.6, .3, .3, 3, 0), (-4, 5.6, .3, .3, 3, 0), (4, 5.6, .3, .3, 3, 0),
+    (-6.6, 1.5, .3, .3, 3, 0), (6.6, 4.9, .3, .3, 3, 0), (6.6, -2.9, .3, .3, 3, 0), (-6.0, -7.2, .3, .3, 3, 0),
+    (-2.9, 9.05, .6, .6, 5, 0), (-1.9, 9.05, .6, .6, 5, 0), (1.9, 9.05, .6, .6, 5, 0), (2.9, 9.05, .6, .6, 5, 0),
+    (9.0, -6.4, 1.1, 1.0, 1, 0), (-9.0, 5.2, .7, .7, .7, 0), (8.9, 1.2, .7, .7, .7, 0),
+    (0, -12.9, 34, .5, 5, 0), (0, 16.5, 34, .5, 5, 0), (-13.9, 0, .5, 34, 5, 0), (13.9, 0, .5, 34, 5, 0),   # edge of the world
+]
+
+def town_ground(b):
+    b.cyl((0, 0, -.25), 70, .40, "grass", sides=24)
+    b.box((0, -5.2, -.02), (3.4, 18, .08), "path", **STRAIGHT)
+    b.cyl((0, 1, -.02), 6.4, .10, "path", sides=20)
+    b.box((0, 7.0, -.02), (5.2, 5.0, .085), "path", **STRAIGHT)
+    for x, y, l in ((-6.2, 3.2, 3.0), (6.2, 3.2, 3.0), (5.4, -4.6, 5.0), (-3.8, -5.6, 5.0)):
+        b.box((x, y, -.025), (l, 2.2, .08), "path", **STRAIGHT)
+    for i in range(150):                                                  # cobbles, scattered but repeatable
+        a, r = i * 2.39996, 6.1 * math.sqrt((i + .5) / 150)
+        if r > 2.2:
+            b.box((math.cos(a) * r, 1 + math.sin(a) * r, .03), (.52, .40, .03), ("path_light", "stone_light", "stone")[i % 3], rot=(0, 0, i * 47 % 90), **STRAIGHT)
+    for i in range(44):
+        b.box((-1.25 + (i * 1.7 % 2.5), -13.6 + i * .19, .022), (.55, .36, .03), "path_light" if i % 3 else "stone_light", rot=(0, 0, i * 31 % 40), **STRAIGHT)
+    for i in range(90):                                                   # grass tufts and flowers
+        a, r = i * 2.39996 + 1, 8.2 + (i * 7 % 60) / 10
+        x, y = math.cos(a) * r, math.sin(a) * r
+        if abs(x) < 3.2 or y > 9 or y < -12.4:
+            continue
+        b.box((x, y, .02), (.20, .20, .16), ("grass_dark", "leaf", "grass_dark", "star", "blossom")[i % 5], top=.4, **STRAIGHT)
+    for i in range(22):                                                   # hills all round
+        a = i * math.tau / 22 + .1
+        r, big = 38 + (i * 5 % 9), 9 + (i * 7 % 6)
+        b.cyl((math.cos(a) * r, math.sin(a) * r, big * .28), big, big * .62, "hill" if i % 2 else "hill_far", sides=7, r2=big * .3, rot=(0, 0, i * 33))
+
+TOWN_OFFSET = 90   # metres to the right of the hall in the .blend file only
+
+def make_town(coll, solid_coll):
+    b = Blocks("ground"); town_ground(b); b.build(coll)
+    b, tall = Blocks("decor"), {}
+    for make, opts, x, y, deg, scale in TOWN_DECOR:
+        # Trees and stalls stay separate, so the game can hide one that gets in front of the camera.
+        alone = make in (piece_tree, piece_pine, piece_stall) or make.__name__.startswith("goods_")
+        into = tall.setdefault((x, y), Blocks(f"tall_{len(tall)}")) if alone else b
+        p = Blocks("p"); make(p, **opts); into.merge(p, (x, y, 0), deg, scale)
+    for t in [b, *tall.values()]:
+        t.build(coll)
+    for name, make, opts, x, y, deg in TOWN_BUILDINGS:
+        b = Blocks(name); make(b, **opts)
+        turn(b.build(coll), x, y, 0, deg)
+    place_spots(TOWN_SPOTS, coll)
+    c = Blocks("town_collision")
+    c.box((0, 0, -.25), (60, 60, .5 + .04), "stone", bevel=0)
+    for i, z in enumerate((.10, .20, .30)):
+        c.box((0, 10 - 1.55 + i * .28, z / 2), (6.6 - i * .4, 1.9 - i * .5, z), "stone", bevel=0)
+    c.cyl((0, 1, 1.0), 1.95, 2.0, "stone", sides=12)
+    for x, y, w, d, h, deg in TOWN_SOLID:
+        c.box((x, y, h / 2), (w, d, h), "stone", rot=(0, 0, deg), bevel=0)
     c.build(solid_coll).display_type = "WIRE"
 
 # ------------------------------------------------------------ build + export
@@ -827,6 +1234,10 @@ def build_all():
         meshes[name] = ob.data
         ob.location = (12 + (i % 4) * 3, -6 + (i // 4) * 3, 0)
     make_hall(hall, solid, meshes)
+    town, town_solid = new_coll("FX_town", root), new_coll("FX_town_collision", root)
+    make_town(town, town_solid)
+    for ob in list(town.objects) + list(town_solid.objects):              # built at the origin; parked away from the hall
+        ob.location.x += TOWN_OFFSET
 
 def export(path, objects, **opts):
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -858,6 +1269,14 @@ def export_all():
         export_at_origin(f"{OUT}/props/{ob.name}.glb", ob, [ob])
     export(f"{OUT}/hall.glb", list(c["FX_hall"].objects))
     export(f"{OUT}/hall_collision.glb", list(c["FX_collision"].objects), export_materials="NONE")
+    for name in ("town", "town_collision"):
+        obs = list(c["FX_" + name].objects)
+        for ob in obs:
+            ob.location.x -= TOWN_OFFSET
+        bpy.context.view_layer.update()
+        export(f"{OUT}/{name}.glb", obs, **({"export_materials": "NONE"} if "collision" in name else {}))
+        for ob in obs:
+            ob.location.x += TOWN_OFFSET
 
 if __name__ == "__main__":
     if REBUILD:
