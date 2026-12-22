@@ -10,17 +10,21 @@ A medieval trading-hall game that teaches FX options, from spot to vanna and vol
 |---|---|
 | `assets/blender/` | Script that builds every model, and the editable `.blend` |
 | `public/models/` | Exported characters, animations, props and hall |
-| `src/lib/saves.ts` | Player login and saves |
+| `src/game/` | The hall: player, characters, guard scene. Dialogue is in `script.ts` |
+| `src/ui/` | Joystick, buttons and dialogue panel |
+| `src/lib/saves.ts` | Player login and saves (not wired in yet) |
 | `supabase/migrations/` | Database tables and access rules |
-| `tests/` | Checks the database rules on an in-memory Postgres |
+| `tests/` | Database rules, and a browser play-through of the hall |
 
 ## Setup
 
 ```bash
 npm install
 cp .env.example .env.local   # add your Supabase URL and publishable key
+npm run dev                  # add -- --host to open it on your phone
 npm test
 npm run typecheck
+npx playwright install chromium && npm run smoke   # plays the hall in a browser
 ```
 
 In Supabase, turn on anonymous sign-ins and manual linking, and include `{{ .Token }}` in the
