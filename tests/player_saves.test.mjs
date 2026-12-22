@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 const A = "00000000-0000-0000-0000-00000000000a";
 const B = "00000000-0000-0000-0000-00000000000b";
 const T = "public.player_saves";
-const migration = new URL("../supabase/migrations/20261221000000_player_saves.sql", import.meta.url);
+const migration = new URL("../supabase/migrations/20261222004045_player_saves.sql", import.meta.url);
 
 async function setup() {
   const db = new PGlite();
