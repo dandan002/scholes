@@ -16,17 +16,21 @@ const REACH = 1.9;                         // how close you must be to talk
 const WALK = 2.6, RUN = 5;                 // metres per second
 const RUN_CLIP_FROM = 3.7, WALK_CLIP_BELOW = 3.4;
 const CLIP_SPEED = { idle: 0, walk: 1.7, run: 4.4 }; // speed at which each clip's feet don't slide
-const EYE = 1.1;                           // the camera looks at chest height
+/** Indoors the camera looks down at your chest. In town it looks level, over your head, to take in the skyline. */
+const VIEW = {
+  hall: { eye: 1.1, polar: 1.2, lowest: 1.45, fov: 50 },
+  town: { eye: 1.95, polar: 1.5, lowest: 1.56, fov: 56 },
+};
 
 type Gait = keyof typeof CLIP_SPEED;
 const { ACTION } = CameraControlsImpl;
 const right = new THREE.Vector3(), forward = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), turned = new THREE.Quaternion();
-const FOV = 50, FOV_SHOT = { wide: 46, tall: 68 };        // a tall screen needs a wider lens to fit a scene in
+const FOV_SHOT = { wide: 46, tall: 68 };        // a tall screen needs a wider lens to fit a scene in
 CameraControlsImpl.install({ THREE });
 
 /** We update the camera ourselves, straight after the player moves, so the two never drift apart. */
-function useFollowCamera({ position: start, rotation }: Spot) {
+function useFollowCamera({ position: start, rotation }: Spot, view: (typeof VIEW)["town"]) {
   const camera = useThree((s) => s.camera);
   const canvas = useThree((s) => s.gl.domElement);
   const portrait = useThree((s) => s.size.width < s.size.height);
@@ -37,16 +41,16 @@ function useFollowCamera({ position: start, rotation }: Spot) {
     c.minDistance = 2.5;
     c.maxDistance = 9;
     c.minPolarAngle = 0.5;
-    c.maxPolarAngle = 1.45;
+    c.maxPolarAngle = view.lowest;
     c.smoothTime = 0.18;
     c.draggingSmoothTime = 0.06;
     c.mouseButtons = { left: ACTION.ROTATE, right: ACTION.ROTATE, middle: ACTION.NONE, wheel: ACTION.DOLLY };
     c.touches = { one: ACTION.TOUCH_ROTATE, two: ACTION.TOUCH_DOLLY_ROTATE, three: ACTION.NONE };
     forward.set(0, 0, 1).applyQuaternion(rotation);           // begin behind the player, whichever way they face
-    void c.setLookAt(start.x - forward.x * 5, start.y + 2.9, start.z - forward.z * 5, start.x, start.y + EYE, start.z, false);
+    void c.setLookAt(start.x - forward.x * 5, start.y + view.eye + 5 / Math.tan(view.polar), start.z - forward.z * 5, start.x, start.y + view.eye, start.z, false);
     controls.current = stage.camera = c;
     return () => { c.dispose(); controls.current = stage.camera = null; };
-  }, [camera, canvas, start, rotation]);
+  }, [camera, canvas, start, rotation, view]);
 
   useEffect(() => { void controls.current?.dollyTo(portrait ? 6 : 5.3, false); }, [portrait, start]);
   return { controls, reach: portrait ? 6 : 5.3, portrait };
@@ -56,7 +60,8 @@ export function Player({ place, entry }: { place: Place; entry: string }) {
   const start = useSpots(place)(entry);
   const stations = useStations(place);
   const body = useRef<BVHEcctrlApi>(null);
-  const { controls, reach, portrait } = useFollowCamera(start);
+  const { controls, reach, portrait } = useFollowCamera(start, VIEW[place]);
+  const { eye: EYE, polar, fov: FOV } = VIEW[place];
   const [, keys] = useKeyboardControls();
   const busy = useGame(isBusy);
   const hat = useGame((s) => (s.trying?.kind === "hat" ? s.trying.id : s.progress.hat));
@@ -127,7 +132,7 @@ export function Player({ place, entry }: { place: Place; entry: string }) {
       now.filming = false;
       void cam.setLookAt(...now.eye.toArray(), ...now.at.toArray(), false);
       void cam.dollyTo(reach, true);
-      void cam.rotatePolarTo(1.2, true);
+      void cam.rotatePolarTo(polar, true);
       now.look.copy(now.at).setY(now.at.y - EYE);
     }
     const { shop } = useGame.getState();
@@ -135,7 +140,7 @@ export function Player({ place, entry }: { place: Place; entry: string }) {
       turned.setFromAxisAngle(UP, Math.atan2(lens.position.x - x, lens.position.z - z));
       body.current.model.quaternion.slerp(turned, 1 - Math.exp(-7 * dt));
     }
-    now.chest = ease(now.chest, shop && portrait ? 0.1 : EYE, 5, dt);  // clear of the shop's shelf
+    now.chest = ease(now.chest, shop ? (portrait ? 0.1 : 1.1) : EYE, 5, dt);  // clear of the shop's shelf
 
     // Heading left or right gently swings the camera, so one thumb is enough. Never while you're looking around.
     right.setFromMatrixColumn(three.camera.matrixWorld, 0);

@@ -10,14 +10,21 @@ import { useClips, useModel } from "./models";
 const GAITS = new Set(["walk", "run"]);
 const HOLD_LAST_FRAME = new Set(["thrown", "get_up", "shove", "point", "bow"]);
 
-/** The shared palette texture with the tunic's two colours repainted. Cells match PALETTE in the Blender script. */
-function dyed(material: MeshStandardMaterial, [cloth, trim]: [string, string]) {
+/** New colours for the apprentice model: tunic, its trim, then optionally hair and skin. */
+export type Dye = [cloth: string, trim: string, hair?: string, skin?: string];
+const CELLS = [[0, 48], [8, 48], [48, 56], [0, 56]] as const;    // where those sit in PALETTE's texture
+
+function dyed(material: MeshStandardMaterial, dye: Dye) {
   const image = material.map!.image as HTMLImageElement;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 64;
   const paint = canvas.getContext("2d")!;
   paint.drawImage(image, 0, 0);
-  [cloth, trim].forEach((colour, i) => { paint.fillStyle = colour; paint.fillRect(i * 8, 48, 8, 8); });
+  dye.forEach((colour, i) => {
+    if (!colour) return;
+    paint.fillStyle = colour;
+    paint.fillRect(CELLS[i]![0], CELLS[i]![1], 8, 8);
+  });
   const map = new CanvasTexture(canvas);
   map.flipY = false;
   map.colorSpace = SRGBColorSpace;
@@ -46,7 +53,7 @@ function Hat({ id, body, rest }: { id: string; body: Object3D; rest: Object3D })
 export function Actor({ model, clip = "idle", speed, hat, dye }: {
   model: string;
   hat?: string | null;
-  dye?: [string, string] | null;
+  dye?: Dye | null;
   clip?: string;
   speed?: () => number;      // live playback speed, for matching footsteps to movement
 }) {

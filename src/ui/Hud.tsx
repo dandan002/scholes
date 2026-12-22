@@ -60,7 +60,7 @@ function Goal() {
   const goal = STEPS[step];
   if (!goal) return null;
   const how = step === 0
-    ? (touch ? "Left thumb walks, drag anywhere else to look" : "WASD to walk, drag to look")
+    ? (touch ? "Left thumb walks, right thumb looks" : "WASD to walk, drag to look")
     : step === 2 ? (touch ? "Push past the ring to run" : "Hold Shift to run") : null;
   return <p className="goal"><b>{goal.text}</b>{how && <small>{how}</small>}</p>;
 }

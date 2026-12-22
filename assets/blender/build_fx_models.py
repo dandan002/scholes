@@ -148,6 +148,25 @@ class Blocks:
             bm.faces.new([v[i] for i in f])
         self._add(bm, at, (0, 0, turn), color, "root", False)
 
+    def quad(self, at, w, h, color, glow=False):
+        """A flat upright panel facing -Y, for windows and doors. Two triangles instead of twelve."""
+        x, y, z = at
+        self._face([(x - w / 2, y, z - h / 2), (x + w / 2, y, z - h / 2), (x + w / 2, y, z + h / 2), (x - w / 2, y, z + h / 2)], color, glow)
+
+    def flat(self, at, w, d, color, deg=0):
+        """A flat slab lying face up, for paving."""
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        self._face([(at[0] + x * c - y * s, at[1] + x * s + y * c, at[2]) for x, y in
+                    ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))], color, False)
+
+    def _face(self, corners, color, glow):
+        base = len(self.v)
+        self.v += [Vector(c) for c in corners]
+        self.vbone += ["root"] * 4
+        self.f.append([base, base + 1, base + 2, base + 3])
+        self.fcol.append(color)
+        self.fmat.append(1 if glow else 0)
+
     def merge(self, other, at=(0, 0, 0), deg=0, scale=1, bone=None):
         """Add a copy of another set of blocks to this one."""
         m = Matrix.Translation(at) @ Matrix.Rotation(math.radians(deg), 4, "Z") @ Matrix.Scale(scale, 4)
@@ -1092,18 +1111,353 @@ def piece_castle(b):
         b.box((x, 0, h + 5.4), (.10, .10, 1.6), "gold_dark", **STRAIGHT)
         b.box((x + .7, 0, h + 5.8), (1.3, .08, .7), "crimson", **STRAIGHT)
 
+# ---------------------------------------------------------------------- the city of Aurelia
+# Cream terraces with slate mansards round the square, then tiers of rooftops climbing to a cathedral.
+# Everything past the terraces is one "city" mesh: never walked on, casts no shadow, cheap to draw.
+def rnd(seed):
+    """The same 'random' number from 0 to 1 every time."""
+    return (math.sin(seed * 127.1 + 11.7) * 43758.5453) % 1
+
+def pick(options, seed):
+    return options[int(rnd(seed) * len(options)) % len(options)]
+
+WALLS_CITY = ("plaster", "ermine", "stone_light", "plaster_warm", "plaster", "sand", "shell")
+ROOFS_CITY = ("roof_blue", "steel_dark", "roof_blue", "roof_red", "roof_red", "roof_dark")
+
+def piece_townhouse(b, w=4.0, d=4.0, floors=3, wall="plaster", roof="roof_blue", seed=1, shop=None):
+    """A tall Paris-style terrace house, for close up."""
+    f, fh = -d / 2, 2.35
+    h = .3 + floors * fh
+    b.box((0, 0, h / 2), (w, d, h), wall, **STRAIGHT)
+    b.box((0, 0, .2), (w + .06, d + .10, .4), "stone", **STRAIGHT)
+    n = max(2, round(w / 1.35))
+    shutter = pick(("frost", "teal", "leaf_dark", "crimson_dark", "book_a"), seed + 3)
+    for fl in range(floors):
+        z = .3 + fl * fh
+        b.box((0, f - .03, z + fh - .06), (w + .04, .16, .12), "stone_light", **STRAIGHT)
+        for i in range(n):
+            x = (i + .5) / n * w - w / 2
+            if fl == 0:
+                continue
+            b.quad((x, f - .012, z + 1.12), .74, 1.42, "stone_light")
+            b.quad((x, f - .022, z + 1.12), .56, 1.24, "window" if rnd(seed + fl * 5 + i) > .3 else "slate", glow=rnd(seed + fl * 5 + i) > .3)
+            b.quad((x, f - .030, z + 1.12), .05, 1.24, "ermine")
+            for s in (-1, 1):
+                b.quad((x + s * .46, f - .03, z + 1.12), .22, 1.30, shutter)
+            if fl == 1 or (fl == 2 and rnd(seed + 9) > .5):               # iron balcony, with flowers
+                b.box((x, f - .20, z + .34), (.98, .36, .06), "stone", **STRAIGHT)
+                b.quad((x, f - .37, z + .60), .98, .05, "slate")
+                for k in range(6):
+                    b.quad((x - .45 + k * .18, f - .37, z + .48), .035, .26, "slate")
+                if rnd(seed + i + fl) > .4:
+                    b.box((x, f - .30, z + .46), (.7, .14, .16), pick(("blossom", "crimson", "star"), seed + i), **STRAIGHT)
+    door = (-.5 if rnd(seed + 1) > .5 else .5) * (w - w / n)
+    b.quad((door, f - .06, 1.25), 1.05, 1.95, "stone_light")
+    b.quad((door, f - .07, 1.20), .80, 1.75, pick(("crimson_dark", "teal_dark", "roof_blue", "wood"), seed + 2))
+    sx, sw = -door * .55, w - w / n - .35                                   # shop window, some with an awning
+    b.quad((sx, f - .06, 1.35), sw, 1.55, "wood_dark")
+    b.quad((sx, f - .07, 1.42), sw - .18, 1.25, "window", glow=True)
+    b.quad((sx, f - .08, 1.42), .06, 1.25, "wood_dark")
+    if shop:
+        for i in range(6):
+            b.box((sx - sw / 2 + (i + .5) * sw / 6, f - .42, 2.28), (sw / 6, .90, .05), shop if i % 2 else "ermine", rot=(20, 0, 0), **STRAIGHT)
+    b.box((0, 0, h + .06), (w + .22, d + .30, .20), "stone_light", **STRAIGHT)
+    b.box((0, 0, h + .95), (w - .02, d + .06, 1.6), roof, top=.80, **STRAIGHT)  # mansard
+    b.box((0, 0, h + 1.95), ((w - .02) * .80, (d + .06) * .80, .42), roof, top=.55, **STRAIGHT)
+    for i in range(n):
+        if n > 2 and i % 2 == seed % 2:
+            continue
+        x = ((i + .5) / n * w - w / 2) * .86
+        b.box((x, f + .12, h + .80), (.72, .60, .95), "stone_light", **STRAIGHT)
+        b.quad((x, f - .19, h + .80), .46, .66, "window", glow=True)
+        b.prism((x, f + .16, h + 1.27), (.74, .84, .36), roof, turn=90)
+    for s in (-1, 1):
+        if rnd(seed + 20 + s) > .35:
+            b.box((s * (w / 2 - .28), .5, h + 1.9), (.42, 1.1, 2.1), "stone", **STRAIGHT)
+            for k in range(3):
+                b.box((s * (w / 2 - .28), .16 + k * .34, h + 3.08), (.16, .16, .28), "roof_red", **STRAIGHT)
+
+def far_house(b, x, y, z, deg, seed, w=None):
+    """The same idea in a few dozen triangles, for the hillside."""
+    w, d = w or 3.2 + rnd(seed) * 1.6, 3.8
+    floors = 2 + int(rnd(seed + 1) * 2.4)
+    h, f = .8 + floors * 2.1, -d / 2
+    p = Blocks("p")
+    p.box((0, 0, h / 2 - 1), (w, d, h + 2), pick(WALLS_CITY, seed + 2), **STRAIGHT)
+    roof = pick(ROOFS_CITY, seed + 3)
+    if roof in ("roof_blue", "steel_dark"):
+        p.box((0, 0, h + .70), (w + .16, d + .20, 1.4), roof, top=.74, **STRAIGHT)
+        p.box((0, f + .30, h + .62), (.7, .7, .8), "stone_light", **STRAIGHT)
+        p.quad((0, f - .06, h + .62), .42, .5, "window", glow=True)
+    elif rnd(seed + 4) > .5:
+        p.prism((0, 0, h), (w + .4, d + .5, 2.0), roof)
+    else:                                                                 # gable to the street
+        p.prism((0, 0, h), (d + .5, w + .4, 2.3), roof, turn=90)
+        p.prism((0, -.02, h), (d + .56, w * .80, 1.85), pick(WALLS_CITY, seed + 2), turn=90)
+    n = 2 if w < 4 else 3
+    for fl in range(floors):
+        for i in range(n):
+            lit = rnd(seed + fl * 3 + i * 7) > .45
+            p.quad(((i + .5) / n * w - w / 2, f - .03, 1.5 + fl * 2.1), .62, 1.05, "window" if lit else "slate", glow=lit)
+    if rnd(seed + 6) > .4:
+        p.box((w * .3, .4, h + 1.2), (.5, .5, 1.9), "stone", **STRAIGHT)
+    b.merge(p, (x, y, z), deg)
+
+def piece_cathedral(b):
+    """Front faces -Y. About 13 m wide and 19 m to the tip of the spires."""
+    s = "stone_light"
+    b.box((0, 8, 4.5), (7.4, 17, 9), s, **STRAIGHT)
+    b.prism((0, 8, 9), (17.4, 8.0, 4.2), "roof_blue", turn=90)
+    b.box((0, 11, 4.0), (15, 5, 8), s, **STRAIGHT)                           # the crossing
+    b.prism((0, 11, 8), (15.4, 5.6, 3.4), "roof_blue")
+    b.cyl((0, 11, 13.4), 1.2, 2.2, s, sides=8)
+    b.cyl((0, 11, 17.7), 1.45, 6.6, "teal", sides=8, r2=0)
+    b.cyl((0, 11, 21.3), .22, .5, "gold", sides=6)
+    for x in (-4.4, 4.4):                                                 # twin towers
+        b.box((x, .4, 6.6), (3.7, 3.9, 13.2), s, **STRAIGHT)
+        for z in (4.4, 8.8, 13.2):
+            b.box((x, .4, z), (4.1, 4.3, .34), "stone", **STRAIGHT)
+        for z, hh in ((6.5, 2.9), (11.0, 3.1)):
+            for dx in (-.72, .72):
+                b.quad((x + dx, -1.57, z), .74, hh, "slate")
+        b.cyl((x, .4, 16.7), 2.25, 6.6, "roof_blue", sides=4, r2=0, rot=(0, 0, 45))
+        b.cyl((x, .4, 20.2), .16, .6, "gold", sides=6)
+        for dx in (-1.7, 1.7):
+            b.cyl((x + dx, -1.35, 14.3), .30, 1.9, s, sides=4, r2=0, rot=(0, 0, 45))
+    b.box((0, -.6, 4.5), (5.2, 1.2, 9), s, **STRAIGHT)
+    b.prism((0, -.6, 9), (1.3, 5.4, 2.6), s, turn=90)
+    b.cyl((0, -1.22, 6.7), 1.65, .16, "stone", sides=16, rot=(90, 0, 0))    # rose window
+    b.cyl((0, -1.29, 6.7), 1.35, .12, "window", sides=16, rot=(90, 0, 0), glow=True)
+    for a in range(6):
+        b.box((0, -1.37, 6.7), (.10, .06, 2.7), "frost", rot=(0, a * 30, 0), **STRAIGHT)
+    for x, w, hh in ((0, 1.9, 3.5), (-4.4, 1.7, 3.0), (4.4, 1.7, 3.0)):
+        y = -1.24 if x == 0 else -1.58
+        b.quad((x, y, hh / 2), w, hh, "stone_dark")
+        b.quad((x, y - .02, hh / 2 - .15), w - .5, hh - .35, "wood_dark")
+    for y in (3.4, 6.2, 15.4):                                            # buttresses down the sides
+        for x in (-1, 1):
+            b.box((x * 4.9, y, 3.2), (.6, .7, 6.4), "stone", **STRAIGHT)
+            b.box((x * 4.4, y, 6.6), (1.7, .4, .4), "stone", rot=(0, x * 38, 0), **STRAIGHT)
+
+def piece_windmill(b):
+    b.cyl((0, 0, 3.4), 2.3, 8.8, "plaster", sides=8, r2=1.55, rot=(0, 0, 22.5))
+    b.cyl((0, 0, 3.3), 2.6, .3, "wood_dark", sides=8, rot=(0, 0, 22.5))
+    b.cyl((0, 0, 8.7), 1.95, 2.0, "roof_red", sides=8, r2=.2, rot=(0, 0, 22.5))
+    b.box((0, -1.6, 7.7), (.36, 1.3, .36), "wood_dark", **STRAIGHT)
+    b.quad((0, -1.99, 5.4), .7, 1.0, "window", glow=True)
+
+def piece_sails(b):
+    """Built round the hub, so the game can spin it."""
+    b.cyl((0, 0, 0), .34, .4, "gold_dark", sides=8, rot=(90, 0, 0))
+    for a in range(4):
+        p = Blocks("p")
+        p.box((0, 0, 2.5), (.16, .14, 5.0), "wood_dark", **STRAIGHT)
+        p.box((.52, .02, 3.1), (.90, .05, 3.5), "ermine", **STRAIGHT)
+        for z in (1.8, 2.9, 4.0):
+            p.box((.52, -.03, z), (.96, .05, .08), "wood", **STRAIGHT)
+        m = Matrix.Rotation(math.radians(a * 90 + 20), 4, "Y")
+        p.v = [m @ v for v in p.v]
+        b.merge(p)
+
+def piece_plane_tree(b, s=1.0):
+    b.cyl((0, 0, 1.2 * s), .16 * s, 2.4 * s, "wood", sides=6)
+    b.box((0, 0, 3.0 * s), (1.7 * s, 1.7 * s, 1.5 * s), "leaf", bevel=.16)
+    b.box((.1 * s, 0, 3.9 * s), (1.15 * s, 1.15 * s, .7 * s), "leaf_dark", bevel=.12)
+
+def piece_poplar(b, s=1.0):
+    b.cyl((0, 0, .5 * s), .12 * s, 1.0 * s, "wood_dark", sides=5)
+    b.cyl((0, 0, 1.9 * s), .30 * s, 2.0 * s, "leaf_dark", sides=6, r2=.62 * s)
+    b.cyl((0, 0, 4.5 * s), .62 * s, 3.2 * s, "leaf_dark", sides=6, r2=0)
+
+def piece_cafe(b):
+    b.cyl((0, 0, .74), .46, .06, "ermine", sides=10)
+    b.cyl((0, 0, .37), .05, .74, "slate", sides=6)
+    b.cyl((0, 0, 1.5), .03, 1.6, "wood_dark", sides=5)
+    b.cyl((0, 0, 2.35), 1.15, .45, "crimson", sides=8, r2=.05)
+    b.cyl((0, 0, 2.10), 1.17, .08, "ermine", sides=8)
+    b.cyl((.18, .1, .82), .05, .10, "ermine", sides=6)
+    b.cyl((-.16, -.1, .80), .13, .05, "sand", sides=7)
+    for a in (30, 150, 270):
+        t = math.radians(a)
+        x, y = math.cos(t) * .86, math.sin(t) * .86
+        b.box((x, y, .42), (.38, .38, .06), "teal", rot=(0, 0, a), **STRAIGHT)
+        b.box((x + math.cos(t) * .17, y + math.sin(t) * .17, .68), (.05, .36, .46), "teal", rot=(0, 0, a), **STRAIGHT)
+        b.cyl((x, y, .20), .04, .40, "slate", sides=5)
+
+def piece_planter(b, w=2.0):
+    b.box((0, 0, .22), (w, .6, .44), "stone", **STRAIGHT)
+    b.box((0, 0, .56), (w - .16, .46, .36), "leaf_dark", **STRAIGHT)
+    for i in range(int(w / .3)):
+        b.box((-w / 2 + .25 + i * .3, (-.1, .1)[i % 2], .78), (.16, .16, .14), ("blossom", "star", "crimson", "ermine")[i % 4], **STRAIGHT)
+
+def bunting(b, start, end, sag=.8, n=12):
+    a, z = Vector(start), Vector(end)
+    turn_z = math.degrees(math.atan2(z.y - a.y, z.x - a.x))
+    for i in range(n):
+        t = (i + .5) / n
+        p = a.lerp(z, t)
+        p.z -= sag * 4 * t * (1 - t)
+        w = (z - a).length / n
+        b.box(p, (w * 1.03, .02, .03), "wood_dark", rot=(0, 0, turn_z), **STRAIGHT)
+        b.box((p.x, p.y, p.z - .19), (w * .62, .02, .34), ("crimson", "star", "teal", "ermine")[i % 4], rot=(180, 0, turn_z), top=.08, **STRAIGHT)
+
+def piece_boat(b, c="crimson"):
+    b.box((0, 0, .15), (1.5, 4.6, .7), "wood_dark", rot=(180, 0, 0), top=.8, **STRAIGHT)
+    b.box((0, 0, .54), (1.6, 4.8, .10), "wood_light", **STRAIGHT)
+    b.cyl((0, .3, 2.6), .07, 4.2, "wood", sides=6)
+    b.box((0, .24, 3.0), (2.5, .06, 2.0), c, top=.75, **STRAIGHT)
+    b.box((0, .20, 3.0), (.5, .06, 2.0), "ermine", **STRAIGHT)
+    for x, y in ((-.3, -1.4), (.35, -1.2), (0, 1.6)):
+        b.box((x, y, .86), (.55, .55, .55), pick(("sand", "orange", "wood_light"), x + y), **STRAIGHT)
+
+RIVER = (-32.0, -18.0)        # south and north banks
+WATER_Z = -1.5
+HILL = (-7.0, 63.0)
+TIERS = [(41, 6.0), (31.5, 11.5), (22, 17.0), (13, 22.5)]                     # radius, height
+
+def piece_bridge(b):
+    south, north = RIVER
+    mid, length = (south + north) / 2, north - south + 3
+    b.box((0, mid, -.23), (4.9, length, .42), "stone", **STRAIGHT)
+    b.box((0, mid, -.01), (4.0, length + 1, .06), "path", **STRAIGHT)
+    for i in range(52):
+        b.box((-1.55 + (i * 1.7 % 3.1), south - 1.2 + i * .32, .022), (.55, .38, .03), "path_light" if i % 3 else "stone_light", rot=(0, 0, i * 31 % 30 - 15), **STRAIGHT)
+    for y in (south + 3.5, mid, north - 3.5):
+        b.box((0, y, -1.6), (5.2, 1.3, 2.6), "stone_dark", **STRAIGHT)
+        for x in (-2.6, 2.6):
+            b.cyl((x, y, -1.4), .65, 2.2, "stone_dark", sides=8)
+        for s in (-1, 1):                                                 # stepped arches
+            b.box((0, y + s * .95, -.62), (4.9, .7, .5), "stone", **STRAIGHT)
+            b.box((0, y + s * 1.5, -.50), (4.9, .6, .22), "stone", **STRAIGHT)
+    for x in (-2.25, 2.25):
+        b.box((x, mid, .40), (.34, length, .84), "stone_light", **STRAIGHT)
+        b.box((x, mid, .86), (.48, length, .12), "stone", **STRAIGHT)
+        for y in (south + .2, south + 4.8, north - 4.8, north - .2):
+            b.box((x, y, .62), (.62, .62, 1.24), "stone", **STRAIGHT)
+            lamp = Blocks("l"); piece_lamp(lamp); b.merge(lamp, (x, y, 1.15), 0, .62)
+
+def town_ground(b):
+    south, north = RIVER
+    b.box((0, north + 100, -1.55), (360, 200, 3.0), "grass", **STRAIGHT)      # north and south banks
+    b.box((0, south - 90, -1.55), (360, 180, 3.0), "grass", **STRAIGHT)
+    for y in (north + .25, south - .25):                                  # quays
+        b.box((0, y, -1.0), (300, .9, 2.2), "stone", **STRAIGHT)
+        b.box((0, y, .10), (300, 1.1, .14), "stone_light", **STRAIGHT)
+    b.box((0, north + 2.0, -.03), (60, 2.4, .08), "path", **STRAIGHT)
+    b.box((0, -.6, -.03), (29.4, 26.4, .08), "path", **STRAIGHT)              # the whole square is paved
+    b.box((0, 24, -.04), (60, 26, .07), "stone", **STRAIGHT)
+    b.box((0, -15.4, -.02), (4.4, 6.0, .08), "path", **STRAIGHT)              # through the gate
+    for i in range(560):                                                  # cobbles, scattered but repeatable
+        a, r = i * 2.39996, 17.5 * math.sqrt((i + .5) / 560)
+        x, y = math.cos(a) * r, 1 + math.sin(a) * r
+        if r > 2.2 and abs(x) < 14 and -13 < y < 9.6:
+            b.flat((x, y, .018 + (i % 5) * .001), .60, .44, ("path_light", "stone_light", "stone", "path_light")[i % 4], i * 47 % 90)
+    b.cyl((0, 1, .005), 3.1, .05, "stone_light", sides=20)
+    for i in range(16):
+        a = math.radians(i * 22.5)
+        b.flat((math.cos(a) * 2.65, 1 + math.sin(a) * 2.65, .036), .42, .42, "crimson" if i % 2 else "star", i * 22.5 + 45)
+    for x, y, w, d in ((-7.8, -4.6, 3.6, 3.6), (-9.0, -10.4, 7.4, 3.2), (9.4, -10.2, 6.4, 3.2), (-5.6, 8.2, 1.9, 1.9), (5.8, 8.0, 1.9, 1.9)):
+        b.box((x, y, .02), (w + .3, d + .3, .10), "stone_light", **STRAIGHT)  # lawns with a kerb
+        b.box((x, y, .04), (w, d, .10), "grass", **STRAIGHT)
+        for i in range(int(w * d * .7)):
+            b.box((x + (rnd(i + x) - .5) * (w - .3), y + (rnd(i * 3 + y) - .5) * (d - .3), .12), (.18, .18, .14),
+                  ("grass_dark", "leaf", "star", "blossom", "grass_dark")[i % 5], top=.4, **STRAIGHT)
+
+def make_city(b):
+    """The view in every direction."""
+    cx, cy = HILL
+    low = 0
+    for k, (r, h) in enumerate(TIERS):
+        b.cyl((cx, cy, h / 2 - .3), r + .5, h, "stone_dark" if k % 2 else "stone", sides=28, r2=r)
+        b.cyl((cx, cy, h - .1), r + .25, .35, "stone_light", sides=28)
+        b.cyl((cx, cy, h + .06), r - .6, .16, "grass", sides=28)
+        if k < 3:                                                         # a ring of houses facing out
+            ring, a, i = r - 3.0, math.radians(172), 0
+            while a < math.radians(368):
+                w = 3.3 + rnd(i * 3 + k * 50) * 1.7
+                if not (k == 0 and abs(math.degrees(a) - 291) < 5):        # room for the near windmill
+                    far_house(b, cx + math.cos(a) * ring, cy + math.sin(a) * ring, h, math.degrees(a) + 90, i + k * 50, w)
+                a += (w + (.25 if i % 5 else 1.5)) / ring
+                i += 1
+            for i in range(9):
+                a = math.radians(185 + i * 21 + k * 6)
+                t = Blocks("t"); piece_poplar(t, .9 + rnd(i) * .4)
+                b.merge(t, (cx + math.cos(a) * (r - .9), cy + math.sin(a) * (r - .9), h))
+        for i in range(12):                                               # greenery down the walls
+            a = math.radians(190 + i * 15 + k * 4)
+            b.box((cx + math.cos(a) * (r + .5), cy + math.sin(a) * (r + .5), low + .5 + rnd(i + k) * 1.2), (1.8, 1.8, 1.7 + rnd(i) * 1.6), ("leaf", "leaf_dark")[i % 2], rot=(0, 0, i * 20), **STRAIGHT)
+        low = h
+    c = Blocks("c"); piece_cathedral(c); b.merge(c, (cx, cy - 6, 22.5), 0, 1.0)
+    for x in (-9.5, 9.5):
+        t = Blocks("t"); piece_plane_tree(t, 1.2); b.merge(t, (cx + x, cy - 5, 22.5))
+    for side in (-1, 1):                                                  # the lower town, east and west
+        for row, (x, z) in enumerate(((22.5, 0), (28.5, 1.6), (35, 3.4), (42.5, 5.4), (51, 7.4))):
+            if z:
+                b.box((side * (x + 40), 17.4, z / 2 - .1), (82, 60, z), "stone" if row % 2 else "stone_dark", **STRAIGHT)
+            for i in range(11):
+                y = -12 + i * 4.7 + rnd(i + row * 9) * .8
+                if (side * x - cx) ** 2 + (y - cy) ** 2 > 45 ** 2 and rnd(i * 7 + row * 3 + side) > .08:
+                    far_house(b, side * (x + rnd(i) * .8), y, z, 90 if side < 0 else -90, i * 5 + row * 31 + side * 400, 4.0)
+    for i in range(24):                                                   # rooftops just behind the trading house
+        x = -30 + i * 2.62
+        if abs(x) > 3:
+            far_house(b, x * 1.55, 20.4 + rnd(i) * .8, 0, 0, 900 + i, 3.9)
+    for i in range(26):                                                   # the far bank
+        x = -62 + i * 5
+        if abs(x) > 3.6:
+            far_house(b, x, -39 - rnd(i) * 1.5, 0, 180, 700 + i)
+            if i % 2:
+                far_house(b, x + 2, -46, 0, 180, 760 + i, 4.6)
+        t = Blocks("t"); piece_plane_tree(t, 1.1); b.merge(t, (x + 2.5 if abs(x + 2.5) > 3 else 5, -33.8, 0))
+    for i in range(16):                                                   # trees along the near quay
+        x = (4.6 + (i // 2) * 4.2) * (1 if i % 2 else -1)
+        t = Blocks("t"); piece_plane_tree(t, 1.0); b.merge(t, (x, -16.4, 0))
+    for s in (-1, 1):                                                     # city wall beyond the gate
+        b.box((s * 34, -14, 1.5), (38, .7, 3.0), "stone", **STRAIGHT)
+        b.box((s * 34, -14, 3.05), (38, .9, .20), "stone_dark", **STRAIGHT)
+        for i in range(26):
+            b.box((s * (15.9 + i * 1.45), -14, 3.35), (.7, .8, .42), "stone", **STRAIGHT)
+        for x in (15.2, 30, 45):
+            b.cyl((s * x, -14, 3.2), 1.5, 6.4, "stone", sides=10)
+            b.cyl((s * x, -14, 7.3), 1.85, 2.2, "roof_blue", sides=10, r2=0)
+    for i in range(9):                                                    # an aqueduct off to the hills
+        x, y = 34 + i * 6.2, 44 - i * 1.6
+        b.box((x, y, 6.5), (1.5, 1.7, 13), "stone_light", **STRAIGHT)
+        for s in (-1, 1):
+            b.box((x + s * 1.25, y - s * .3, 11.6), (1.3, 1.5, 1.7), "stone_light", rot=(0, s * 38, -14.5), **STRAIGHT)
+        b.box((x + 3.1, y - .8, 13.2), (6.7, 1.9, 1.2), "stone", rot=(0, 0, -14.5), **STRAIGHT)
+    b.cyl((66, 84, 8), 34, 18, "hill", sides=9, r2=17)                       # the King's castle on its own hill
+    k = Blocks("k"); piece_castle(k); b.merge(k, (62, 84, 16), 0, 1.05)
+    for i in range(30):                                                   # hills all round
+        a = i * math.tau / 30 + .1
+        r, big = 142 + (i * 5 % 9) * 4, 26 + (i * 7 % 6) * 4
+        b.cyl((math.cos(a) * r, 20 + math.sin(a) * r, big * .22), big, big * .55, "hill" if i % 2 else "hill_far", sides=7, r2=big * .3, rot=(0, 0, i * 33))
+    for i, (x, c) in enumerate(((-15, "crimson"), (19, "frost"), (-38, "star"))):
+        t = Blocks("t"); piece_boat(t, c); b.merge(t, (x, -22.5 - i * 2.4, WATER_Z), 78 + i * 17)
+
+WINDMILLS = [(14.0, 34.5, 6.0, 8, 1.0), (-33.0, 17.0, 1.6, 35, 1.05), (37.0, 25.0, 3.4, -28, 1.15)]  # x, y, z, turn, scale
+
+def terrace():
+    """Tall houses shoulder to shoulder round the square."""
+    out, n = [], 0
+    for side in (-1, 1):
+        for i in range(7):
+            out.append((side * 16.3, -10.9 + i * 4.05, 90 if side < 0 else -90, 4.05, n)); n += 1
+        out.append((side * 11.0, 13.2, 0, 4.3, n)); n += 1
+    return [(f"house_t{i}", piece_townhouse, dict(w=w, floors=3 + (rnd(i + 60) > .55), wall=pick(WALLS_CITY, i + 5),
+             roof=pick(("roof_blue", "steel_dark", "roof_blue", "roof_red"), i + 31), seed=i,
+             shop=pick(("crimson", "teal", "frost", "orange"), i) if i % 3 else None), x, y, deg) for x, y, deg, w, i in out]
+
 TOWN_BUILDINGS = [  # name, piece, options, x, y, turn (0 faces the gate)
     ("trading_house", piece_trading_house, {}, 0, 13.0, 0),
     ("house_hatter", piece_house, dict(roof="roof_red"), -11.4, 3.2, 90),
     ("house_goose", piece_house, dict(roof="roof_dark", wall="plaster_warm", door=.9), -11.4, -4.6, 90),
     ("house_dyer", piece_house, dict(roof="roof_blue", door=.9), 11.4, 3.2, -90),
     ("house_baker", piece_house, dict(roof="roof_red", wall="plaster_warm"), 11.4, -4.6, -90),
-    ("house_nw", piece_house, dict(roof="roof_dark", h=3.6), -11.0, 10.4, 45),
-    ("house_ne", piece_house, dict(roof="roof_red", h=3.6, wall="plaster_warm"), 11.0, 10.4, -45),
-    ("gate", piece_gate, {}, 0, -14.0, 0),
+    ("gate", piece_gate, {}, 0, -14.0, 0), *terrace(),
 ]
 TOWN_DECOR = [  # piece, options, x, y, turn, scale
-    (piece_fountain, {}, 0, 1.0, 0, 1),
+    (piece_fountain, {}, 0, 1.0, 0, 1), (piece_bridge, {}, 0, 0, 0, 1),
     (piece_stall, dict(a="crimson"), -7.4, 3.2, 90, 1), (goods_hats, {}, -7.4, 3.2, 90, 1),
     (piece_stall, dict(a="frost"), 7.4, 3.2, -90, 1), (goods_cloth, {}, 7.4, 3.2, -90, 1),
     (piece_stall, dict(a="orange"), 7.4, -4.6, -90, 1), (goods_pies, {}, 7.4, -4.6, -90, 1),
@@ -1111,70 +1465,71 @@ TOWN_DECOR = [  # piece, options, x, y, turn, scale
     (piece_sign, dict(icon="pie"), 6.6, -2.9, -90, 1), (piece_sign, dict(icon="goose"), -6.0, -7.2, 90, 1),
     (piece_fence, dict(n=3), -6.3, -4.6, 90, 1), (piece_fence, dict(n=3), -7.8, -3.1, 0, 1),
     (piece_fence, dict(n=3), -7.8, -6.1, 0, 1),
-    (piece_cart, {}, 4.6, -9.6, 35, 1),
+    (piece_cart, {}, 4.4, -10.4, 35, 1), (piece_cafe, {}, 5.0, -7.6, 0, 1), (piece_cafe, {}, 7.7, -7.9, 40, 1),
     (piece_lamp, {}, -2.6, -6.5, 0, 1), (piece_lamp, {}, 2.6, -3.6, 0, 1),
     (piece_lamp, {}, -4.0, 5.6, 0, 1), (piece_lamp, {}, 4.0, 5.6, 0, 1),
+    (piece_planter, dict(w=2.4), -9.4, 7.9, 0, 1), (piece_planter, dict(w=2.4), 9.4, 7.9, 0, 1),
+    (piece_planter, dict(w=2.0), -3.4, -10.6, 90, 1), (piece_planter, dict(w=2.0), 2.7, -7.6, 90, 1),
     (piece_tree, {}, -5.6, 8.2, 20, 1), (piece_tree, dict(c="blossom", d="blossom"), 5.8, 8.0, 50, .9),
-    (piece_tree, dict(c="blossom", d="blossom"), -4.6, -9.8, 10, .95), (piece_tree, {}, 9.6, -9.8, 30, 1.1),
-    (piece_tree, {}, -9.8, -10.4, 70, 1.15), (piece_pine, {}, -13.6, -9.0, 0, 1.3), (piece_pine, {}, 13.4, -9.6, 0, 1.2),
-    (piece_pine, {}, -14.2, 7.0, 0, 1.4), (piece_pine, {}, 14.4, 7.2, 0, 1.3), (piece_pine, {}, -15.0, -.6, 0, 1.2),
-    (piece_pine, {}, 15.0, -.8, 0, 1.4), (piece_pine, {}, -8.6, 14.5, 0, 1.5), (piece_pine, {}, 8.8, 14.6, 0, 1.4),
-    (prop_barrel, {}, 8.8, -6.6, 0, 1), (prop_barrel, {}, 9.3, -6.1, 0, .9), (prop_crate, {}, -9.0, 5.2, 15, 1),
-    (prop_crate, {}, 8.9, 1.2, -12, 1), (piece_castle, {}, 15, 45, 0, 1.1),
+    (piece_tree, dict(c="blossom", d="blossom"), -6.6, -10.2, 10, .95), (piece_tree, {}, 9.6, -10.2, 30, 1.05),
+    (piece_tree, {}, -10.8, -10.4, 70, 1.1),
+    (prop_barrel, {}, 8.8, -2.4, 0, 1), (prop_barrel, {}, 9.0, -1.7, 0, .9), (prop_crate, {}, -9.0, 5.2, 15, 1),
+    (prop_crate, {}, 8.9, 1.2, -12, 1),
 ]
+BUNTING = [((-4.0, 5.6, 3.0), (4.0, 5.6, 3.0)), ((-4.0, 5.6, 3.0), (-9.4, 3.2, 4.0)), ((4.0, 5.6, 3.0), (9.4, 3.2, 4.0)),
+           ((-2.6, -6.5, 3.0), (2.6, -3.6, 3.0)), ((2.6, -3.6, 3.0), (9.4, -4.6, 4.0)), ((-2.6, -6.5, 3.0), (-9.4, -4.6, 4.0))]
 TOWN_SPOTS = {
-    "SPOT_gate": (0, -10.6, 0, 180), "SPOT_pip": (1.5, -6.4, 0, -20), "SPOT_house_out": (0, 7.0, 0, 0),
+    "SPOT_gate": (0, -23.5, 0, 180), "SPOT_pip": (1.5, -8.2, 0, -10), "SPOT_house_out": (0, 7.0, 0, 0),
     "SPOT_house_door": (0, 9.3, .30, 0), "SPOT_hatter": (-8.35, 3.2, 0, 90), "SPOT_dyer": (8.35, 3.2, 0, -90),
     "SPOT_baker": (8.35, -4.6, 0, -90), "SPOT_bram": (-5.6, -5.6, 0, 80),
-    "SPOT_goose_a": (-7.2, -4.0, 0, 40), "SPOT_goose_b": (-8.4, -5.2, 0, 130), "SPOT_goose_c": (-7.3, -5.4, 0, 90),
+    "SPOT_goose_a": (-7.2, -4.0, .08, 40), "SPOT_goose_b": (-8.4, -5.2, .08, 130), "SPOT_goose_c": (-7.3, -5.4, .08, 90),
 }
 TOWN_SOLID = [  # x, y, width, depth, height, turn
     (0, 13, 13.3, 6.3, 7, 0), (-11.4, 3.2, 4.7, 4.1, 5, 90), (-11.4, -4.6, 4.7, 4.1, 5, 90), (11.4, 3.2, 4.7, 4.1, 5, 90),
-    (11.4, -4.6, 4.7, 4.1, 5, 90), (-11, 10.4, 4.7, 4.1, 5, 45), (11, 10.4, 4.7, 4.1, 5, -45),
+    (11.4, -4.6, 4.7, 4.1, 5, 90), (-10.4, 13.2, 7.6, 4.1, 5, 0), (10.4, 13.2, 7.6, 4.1, 5, 0),
     (-7.4, 3.2, 2.4, 1.0, 2.6, 90), (7.4, 3.2, 2.4, 1.0, 2.6, 90), (7.4, -4.6, 2.4, 1.0, 2.6, 90),
-    (-7.8, -4.6, 3.2, 3.2, 1.6, 0), (4.6, -9.6, 1.5, 2.2, 1.6, 35),
-    (-5.6, 8.2, .5, .5, 3, 0), (5.8, 8.0, .5, .5, 3, 0), (-4.6, -9.8, .5, .5, 3, 0), (9.6, -9.8, .5, .5, 3, 0), (-9.8, -10.4, .5, .5, 3, 0),
+    (-7.8, -4.6, 3.2, 3.2, 1.6, 0), (4.4, -10.4, 1.5, 2.2, 1.6, 35), (5.0, -7.6, 1.7, 1.7, 1, 0), (7.7, -7.9, 1.7, 1.7, 1, 40),
+    (-5.6, 8.2, .5, .5, 3, 0), (5.8, 8.0, .5, .5, 3, 0), (-6.6, -10.2, .5, .5, 3, 0), (9.6, -10.2, .5, .5, 3, 0), (-10.8, -10.4, .5, .5, 3, 0),
     (-2.6, -6.5, .3, .3, 3, 0), (2.6, -3.6, .3, .3, 3, 0), (-4, 5.6, .3, .3, 3, 0), (4, 5.6, .3, .3, 3, 0),
     (-6.6, 1.5, .3, .3, 3, 0), (6.6, 4.9, .3, .3, 3, 0), (6.6, -2.9, .3, .3, 3, 0), (-6.0, -7.2, .3, .3, 3, 0),
     (-2.9, 9.05, .6, .6, 5, 0), (-1.9, 9.05, .6, .6, 5, 0), (1.9, 9.05, .6, .6, 5, 0), (2.9, 9.05, .6, .6, 5, 0),
-    (9.0, -6.4, 1.1, 1.0, 1, 0), (-9.0, 5.2, .7, .7, .7, 0), (8.9, 1.2, .7, .7, .7, 0),
-    (0, -12.9, 34, .5, 5, 0), (0, 16.5, 34, .5, 5, 0), (-13.9, 0, .5, 34, 5, 0), (13.9, 0, .5, 34, 5, 0),   # edge of the world
+    (-9.4, 7.9, 2.4, .7, .9, 0), (9.4, 7.9, 2.4, .7, .9, 0), (-3.4, -10.6, .7, 2.0, .9, 0), (2.7, -7.6, .7, 2.0, .9, 0),
+    (8.9, -2.0, 1.0, 1.4, 1, 0), (-9.0, 5.2, .7, .7, .7, 0), (8.9, 1.2, .7, .7, .7, 0),
+    (-13.9, 0, .5, 34, 5, 0), (13.9, 0, .5, 34, 5, 0),                     # the terraces
+    (-8.5, -14, 13.6, 1.6, 5, 0), (8.5, -14, 13.6, 1.6, 5, 0),              # the city wall, open at the gate
+    (-2.25, -23.5, .5, 18, 3, 0), (2.25, -23.5, .5, 18, 3, 0),              # the bridge
+    (-6, -15.6, 7.0, .4, 3, 0), (6, -15.6, 7.0, .4, 3, 0), (0, -31.6, 6, .5, 4, 0),
 ]
 
-def town_ground(b):
-    b.cyl((0, 0, -.25), 70, .40, "grass", sides=24)
-    b.box((0, -5.2, -.02), (3.4, 18, .08), "path", **STRAIGHT)
-    b.cyl((0, 1, -.02), 6.4, .10, "path", sides=20)
-    b.box((0, 7.0, -.02), (5.2, 5.0, .085), "path", **STRAIGHT)
-    for x, y, l in ((-6.2, 3.2, 3.0), (6.2, 3.2, 3.0), (5.4, -4.6, 5.0), (-3.8, -5.6, 5.0)):
-        b.box((x, y, -.025), (l, 2.2, .08), "path", **STRAIGHT)
-    for i in range(150):                                                  # cobbles, scattered but repeatable
-        a, r = i * 2.39996, 6.1 * math.sqrt((i + .5) / 150)
-        if r > 2.2:
-            b.box((math.cos(a) * r, 1 + math.sin(a) * r, .03), (.52, .40, .03), ("path_light", "stone_light", "stone")[i % 3], rot=(0, 0, i * 47 % 90), **STRAIGHT)
-    for i in range(44):
-        b.box((-1.25 + (i * 1.7 % 2.5), -13.6 + i * .19, .022), (.55, .36, .03), "path_light" if i % 3 else "stone_light", rot=(0, 0, i * 31 % 40), **STRAIGHT)
-    for i in range(90):                                                   # grass tufts and flowers
-        a, r = i * 2.39996 + 1, 8.2 + (i * 7 % 60) / 10
-        x, y = math.cos(a) * r, math.sin(a) * r
-        if abs(x) < 3.2 or y > 9 or y < -12.4:
-            continue
-        b.box((x, y, .02), (.20, .20, .16), ("grass_dark", "leaf", "grass_dark", "star", "blossom")[i % 5], top=.4, **STRAIGHT)
-    for i in range(22):                                                   # hills all round
-        a = i * math.tau / 22 + .1
-        r, big = 38 + (i * 5 % 9), 9 + (i * 7 % 6)
-        b.cyl((math.cos(a) * r, math.sin(a) * r, big * .28), big, big * .62, "hill" if i % 2 else "hill_far", sides=7, r2=big * .3, rot=(0, 0, i * 33))
-
-TOWN_OFFSET = 90   # metres to the right of the hall in the .blend file only
+TOWN_OFFSET = 140   # metres to the right of the hall in the .blend file only
 
 def make_town(coll, solid_coll):
     b = Blocks("ground"); town_ground(b); b.build(coll)
+    b = Blocks("city"); make_city(b)
+    for x, y, z, deg, scale in WINDMILLS:
+        p = Blocks("p"); piece_windmill(p); b.merge(p, (x, y, z), deg, scale)
+    b.build(coll)
+    for i, (x, y, z, deg, scale) in enumerate(WINDMILLS):
+        s = Blocks(f"sails_{i}"); piece_sails(s)
+        ob = s.build(coll)
+        t = math.radians(deg)
+        turn(ob, x + math.sin(t) * 2.35 * scale, y - math.cos(t) * 2.35 * scale, z + 7.7 * scale, deg)
+        ob.scale = (scale,) * 3
+    south, north = RIVER
+    b = Blocks("water"); b.box((0, (south + north) / 2, WATER_Z - .1), (320, north - south, .2), "water", **STRAIGHT); b.build(coll)
+    b = Blocks("ripples")                                                 # repeats every 12 m, so it can drift for ever
+    for i in range(24):
+        for tile in range(-9, 10):
+            b.flat((tile * 12 + rnd(i) * 12, south + 1 + rnd(i + 40) * (north - south - 2), WATER_Z + .02), .7 + rnd(i + 9) * 1.3, .10, "foam", 0)
+    b.build(coll)
     b, tall = Blocks("decor"), {}
     for make, opts, x, y, deg, scale in TOWN_DECOR:
         # Trees and stalls stay separate, so the game can hide one that gets in front of the camera.
-        alone = make in (piece_tree, piece_pine, piece_stall) or make.__name__.startswith("goods_")
+        alone = make in (piece_tree, piece_pine, piece_stall, piece_cafe) or make.__name__.startswith("goods_")
         into = tall.setdefault((x, y), Blocks(f"tall_{len(tall)}")) if alone else b
         p = Blocks("p"); make(p, **opts); into.merge(p, (x, y, 0), deg, scale)
+    for ends in BUNTING:
+        bunting(b, *ends)
     for t in [b, *tall.values()]:
         t.build(coll)
     for name, make, opts, x, y, deg in TOWN_BUILDINGS:
@@ -1182,7 +1537,7 @@ def make_town(coll, solid_coll):
         turn(b.build(coll), x, y, 0, deg)
     place_spots(TOWN_SPOTS, coll)
     c = Blocks("town_collision")
-    c.box((0, 0, -.25), (60, 60, .5 + .04), "stone", bevel=0)
+    c.box((0, 0, -.25), (70, 70, .5 + .04), "stone", bevel=0)
     for i, z in enumerate((.10, .20, .30)):
         c.box((0, 10 - 1.55 + i * .28, z / 2), (6.6 - i * .4, 1.9 - i * .5, z), "stone", bevel=0)
     c.cyl((0, 1, 1.0), 1.95, 2.0, "stone", sides=12)

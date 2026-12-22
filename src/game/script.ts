@@ -92,7 +92,7 @@ export const CUSTOMERS: Record<Who, { name: string; model: string }> = {
 /** The tutorial. Each step ends when its event happens, wherever the player is. */
 export type StepEvent = "met_pip" | "bought" | "entered" | "met_wizard" | "traded" | "spent_wages";
 export const STEPS: { text: string; target: StationId; until: StepEvent }[] = [
-  { text: "Walk over to Pip, by the road", target: "pip", until: "met_pip" },
+  { text: "Cross the bridge and find Pip", target: "pip", until: "met_pip" },
   { text: "Buy a pie at the orange stall", target: "baker", until: "bought" },
   { text: "Go into the Trading House", target: "house_door", until: "entered" },
   { text: "Ask the wizard how prices work", target: "wizard", until: "met_wizard" },
@@ -104,10 +104,10 @@ export const STEPS: { text: string; target: StationId; until: StepEvent }[] = [
 type P3 = [number, number, number];
 export interface FilmShot { place: Place; seconds: number; eye: [P3, P3]; at: [P3, P3]; text: string; title?: boolean; thrown?: boolean }
 export const FILM: FilmShot[] = [
-  { place: "town", seconds: 6, eye: [[-7, 17, 34], [-2, 9, 22]], at: [[0, 2, -2], [0, 3, -8]], title: true, text: "Aurelia, the richest city in the Empire." },
+  { place: "town", seconds: 6, eye: [[-34, 5, 40], [-10, 24, 34]], at: [[0, 9, -10], [-5, 13, -50]], title: true, text: "Aurelia, the richest city in the Empire." },
   { place: "town", seconds: 5, eye: [[3.6, 2.6, 6.4], [4.2, 2.3, 2.6]], at: [[-5, 1.6, -3], [-6.5, 1.6, -3.2]], text: "People come from every corner of it to buy and sell." },
   { place: "hall", seconds: 6, eye: [[-5, 2.6, 0.6], [5, 2.6, 0.6]], at: [[-5, 2.7, -6], [5, 2.7, -6]], text: "Four lands, four coins. What each one is worth changes every day." },
   { place: "hall", seconds: 5, eye: [[-3.1, 1.9, -1.5], [-3.6, 1.6, -0.9]], at: [[-4.6, 1.2, 1], [-4.6, 1.3, 1]], text: "Need another land's coin? The Royal Trading House will name you a price." },
   { place: "hall", seconds: 7, eye: [[5, 2.7, 3.2], [4.4, 2.3, 4.6]], at: [[0, 1, -0.8], [0, 0.5, 2.3]], thrown: true, text: "The last apprentice named a bad one." },
-  { place: "town", seconds: 5, eye: [[2.6, 1.5, 7.2], [0, 2.9, 15.6]], at: [[0, 1.2, 10.6], [0, 1.1, 10.6]], text: "You're the new apprentice. Good luck." },
+  { place: "town", seconds: 5, eye: [[2.4, 1.5, 20.2], [0, 2.5, 28.8]], at: [[0, 1.2, 23.5], [0, 1.95, 23.5]], text: "You're the new apprentice. Good luck." },
 ];

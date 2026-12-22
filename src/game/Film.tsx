@@ -19,8 +19,8 @@ export function Film() {
     const eye = new Vector3(), at = new Vector3();
     if (mode === "title") {
       const a = Math.sin(time.current * 0.09) * 0.55;
-      eye.set(Math.sin(a) * 11, 6.4, 11.9);
-      at.set(0, 3.2, -6);
+      eye.set(Math.sin(a) * 26 - 3, 13, 48);
+      at.set(-3, 11, -20);
     } else {
       const shot = FILM[index]!;
       const k = MathUtils.smootherstep(time.current / shot.seconds, 0, 1);

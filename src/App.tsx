@@ -38,7 +38,7 @@ export function App() {
   useEffect(() => { void boot(); }, []);
   return (
     <KeyboardControls map={KEYS}>
-      <Canvas flat shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 140 }}>
+      <Canvas flat shadows dpr={[1, 1.75]} camera={{ fov: 50, near: 0.1, far: 260 }}>
         <Suspense fallback={null}><World /></Suspense>
       </Canvas>
       <Hud />
