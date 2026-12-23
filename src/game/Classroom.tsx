@@ -10,7 +10,7 @@ const facing = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan
 
 /** Stands you beside Aldwin for a lesson, with both of you clear of the panel. */
 export function Classroom() {
-  const teaching = useGame((s) => s.lesson === "basics");
+  const teaching = useGame((s) => s.lesson === "pairs");
   const tall = useThree((s) => s.size.width < s.size.height);
   useEffect(() => {
     if (!teaching) return;

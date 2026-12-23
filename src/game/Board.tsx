@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { CanvasTexture, SRGBColorSpace } from "three";
-import { ladder } from "./market";
+import { ladder, signed } from "./market";
 import { useGame } from "./store";
 
 const W = 1024, H = 692;
@@ -32,18 +32,18 @@ export function Board() {
         c.fillStyle = "#efddb0";
         c.textAlign = "center";
         c.font = '700 84px "Almendra", serif';
-        c.fillText(`Today: ${spot}`, W / 2, H / 2 - 50);
+        c.fillText(`CRWDNR ${spot}`, W / 2, H / 2 - 50);
         c.fillStyle = "#a9b4c2";
         c.font = '400 50px "Alegreya Sans", sans-serif';
-        c.fillText("Dinar for one Crown", W / 2, H / 2 + 45);
+        c.fillText("1 Crown costs this many Dinar", W / 2, H / 2 + 45);
       } else {
         const now = day.phase === "night" || day.phase === "verdict" ? spot + day.move : spot;
         c.font = '700 50px "Almendra", serif';
         c.fillStyle = "#efddb0";
         c.textAlign = "left";
-        c.fillText("If a Crown costs", 60, 58);
+        c.fillText("CRWDNR", 60, 58);
         c.textAlign = "right";
-        c.fillText("you make", W - 60, 58);
+        c.fillText("P&L in CRW", W - 60, 58);
         ladder(day.book, spot).forEach((row, i) => {
           const y = 140 + i * 78;
           if (row.spot === now) {
@@ -73,5 +73,3 @@ export function Board() {
     </mesh>
   );
 }
-
-export const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : "0");

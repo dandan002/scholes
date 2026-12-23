@@ -38,7 +38,7 @@ export function Goose({ home }: { home?: Spot }) {
     }
     away.set(p.x - g.position.x, 0, p.z - g.position.z);
     const gap = away.length();
-    now.pace = MathUtils.damp(now.pace, gap > KEEP ? Math.min(6, (gap - KEEP) * 4) : 0, 8, dt);
+    now.pace = MathUtils.damp(now.pace, gap > KEEP ? Math.min(8.5, (gap - KEEP) * 5) : 0, 8, dt);
     if (gap > 0.01) {
       g.position.addScaledVector(away.divideScalar(gap), Math.min(now.pace * dt, gap));
       face.setFromAxisAngle(UP, Math.atan2(away.x, away.z));
