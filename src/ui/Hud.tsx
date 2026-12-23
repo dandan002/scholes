@@ -1,7 +1,7 @@
 import { useProgress } from "@react-three/drei";
 import { useEffect, useState } from "react";
 import type { Progress } from "../game/progress";
-import { STATIONS, STEPS } from "../game/script";
+import { STATIONS, STEPS, goalFor } from "../game/script";
 import { choose, isBusy, next, open, settle, useGame } from "../game/store";
 import { Coach } from "./Coach";
 import { DayPanel } from "./DayPanel";
@@ -53,8 +53,8 @@ function Status() {
   const free = !useGame(isBusy);
   return (
     <div className="status">
-      {trading && <span>Today <b>{spot}</b></span>}
-      <span><i className="coin" /><b aria-label={`${gold} gold`}>{gold}</b></span>
+      {trading && <span>CRW/DNR <b>{spot}</b></span>}
+      <span><i className="coin" /><b aria-label={`You have ${gold} Crowns`}>{gold}</b></span>
       {free && <button className="help" aria-label="Open Aldwin's notebook" onClick={() => useGame.setState({ notebook: true })}>?</button>}
     </div>
   );
@@ -62,13 +62,13 @@ function Status() {
 
 function Goal() {
   const step = useGame((s) => s.progress.step);
-  const goal = STEPS[step];
+  const goal = useGame((s) => goalFor(s.progress));
   const away = useGame((s) => s.away);
   if (!goal) return null;
-  const run = step === 2 ? (touch ? "Push past the ring to run" : "Hold Shift to run") : null;
+  const run = step === 1 ? (touch ? "Push past the ring to run" : "Hold Shift to run") : null;
   return (
     <p className="goal">
-      <small>Step {step + 1} of {STEPS.length}</small>
+      <small>{step < STEPS.length ? `Step ${step + 1} of ${STEPS.length}` : "Whenever you're ready"}</small>
       <b>{goal.text}</b>
       <small>{[away !== null && away > 2 ? `${away} steps away` : null, run].filter(Boolean).join(" · ") || "You're here"}</small>
     </p>
@@ -79,7 +79,7 @@ function Conflict() {
   const conflict = useGame((s) => s.conflict);
   const mode = useGame((s) => s.mode);
   if (!conflict || mode === "film") return null;
-  const about = (p: Progress) => `day ${p.days + 1}, ${p.gold} gold`;
+  const about = (p: Progress) => `day ${p.days + 1}, ${p.gold} Crowns`;
   return (
     <section className="panel" role="alertdialog" aria-label="Two saved games">
       <h2>Two saved games</h2>
@@ -97,7 +97,7 @@ export function Hud() {
   const fading = useGame((s) => s.fading);
   const free = !useGame(isBusy);
   const step = useGame((s) => s.progress.step);
-  const wanted = near !== null && STEPS[step]?.target === near;
+  const wanted = useGame((s) => s.near !== null && goalFor(s.progress)?.target === s.near);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -29,7 +29,7 @@ interface Game {
   fading: boolean;
   near: StationId | null;
   talk: Talk | null;
-  lesson: "basics" | "two" | null;          // Aldwin is teaching
+  lesson: "pairs" | "two" | null;          // Aldwin is teaching
   notebook: boolean;
   away: number | null;                      // metres to the next goal
   shop: ShopId | null;
@@ -67,10 +67,10 @@ export function learned(what: string) {
   const { seen } = get().progress;
   if (!seen.includes(what)) update({ seen: [...seen, what] });
 }
-export function finishLesson(id: "basics" | "two") {
+export function finishLesson(id: "pairs" | "two") {
   set({ lesson: null });
   learned(id);
-  if (id === "basics") did("met_wizard");
+  if (id === "pairs") did("met_wizard");
 }
 
 const toState = (p: Progress): GameState => ({ version: 1, chapter: p.days > 0 ? 2 : 1, ...p });
@@ -151,8 +151,9 @@ export function open(id: StationId) {
   const s = STATIONS[id], { progress } = get();
   if (s.door) return go(s.door.to, s.door.entry);
   if (s.shop) return set({ shop: s.shop, trying: null });
-  if (id === "desk" && (progress.days > 0 || progress.step >= 4)) return startDay();
-  if (id === "wizard" && !progress.seen.includes("basics") && progress.days === 0) return set({ lesson: "basics" });
+  const taught = progress.seen.includes("pairs");
+  if (id === "desk" && taught) return startDay();
+  if (id === "wizard" && !taught) return set({ lesson: "pairs" });
   const lines = typeof s.lines === "function" ? s.lines(progress) : s.lines ?? [];
   const done = id === "pip" ? "met_pip" : undefined;
   set({ talk: { station: id, lines, line: 0, choices: s.choices ?? [], done } });
@@ -170,7 +171,7 @@ export function choose({ reply, guards, lesson }: Choice) {
   const { talk } = get();
   if (!talk) return;
   if (guards) set({ talk: null, near: null, thrown: true, thrownFor: "manners" });
-  else if (lesson) set({ talk: null, lesson: "basics" });
+  else if (lesson) set({ talk: null, lesson: "pairs" });
   else if (!reply) set({ talk: null });
   else set({ talk: { ...talk, lines: [reply], line: 0, choices: [] } });
 }
@@ -205,7 +206,6 @@ export function buy(ware: Ware) {
   set({ trying: null });
   setClips({ player: "cheer" });
   setTimeout(() => { if (get().clips.player === "cheer") set({ clips: {} }); }, 1500);
-  did(progress.days > 0 ? "spent_wages" : "bought");
 }
 
 // ---- a day at the desk
@@ -262,8 +262,9 @@ export const stage: {
   player: BVHEcctrlApi | null;
   camera: CameraControlsImpl | null;
   actors: Record<string, Object3D>;
-  /** When set, the camera goes here instead of following the player. `cut` jumps rather than glides. */
-  shot: { eye: Vector3; at: Vector3; cut?: boolean } | null;
+  /** When set, the camera goes here instead of following the player. `cut` jumps rather than glides.
+  *  `shift` slides the picture left and up by a share of the screen, to centre it in what a panel leaves free. */
+  shot: { eye: Vector3; at: Vector3; cut?: boolean; shift?: { x: number; y: number } } | null;
 } = { player: null, camera: null, actors: {}, shot: null };
 
 // Lets the smoke test, and you in the dev console, see what is going on.

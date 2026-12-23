@@ -1,7 +1,6 @@
 // The teaching pictures. Drawn as SVG so they stay sharp, with real text so they can be read aloud.
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { signed } from "../game/Board";
-import type { Side } from "../game/market";
+import { fmt, signed, type Side } from "../game/market";
 
 /** Earning is blue and losing is red (not green and red, which many people can't tell apart). Signs back them up. */
 const EARN = "#1a64b0", LOSE = "#a8283a", INK = "#26222e", SOFT = "#6a4527", LEAVE = "#b9a77f";
@@ -29,21 +28,35 @@ const T = ({ x, y, size = 16, bold, fill = INK, anchor = "middle", children }: {
 
 export function TwoCoins() {
   return (
-    <Fig h={112} label="A Crown is the coin used here in Aurelia. A Dinar is the coin used in Veshara, in the desert.">
-      <Coin kind="crown" x={80} y={38} r={32} /><T x={80} y={90} bold>Crown</T><T x={80} y={107} size={14} fill={SOFT}>used here, in Aurelia</T>
-      <Coin kind="dinar" x={240} y={38} r={32} /><T x={240} y={90} bold>Dinar</T><T x={240} y={107} size={14} fill={SOFT}>used in desert Veshara</T>
+    <Fig h={112} label="Crown, CRW, is our home money here in Aurelia. Dinar, DNR, is used in Veshara, in the desert.">
+      <Coin kind="crown" x={80} y={38} r={32} /><T x={80} y={90} bold>Crown (CRW)</T><T x={80} y={107} size={14} fill={SOFT}>our home money</T>
+      <Coin kind="dinar" x={240} y={38} r={32} /><T x={240} y={90} bold>Dinar (DNR)</T><T x={240} y={107} size={14} fill={SOFT}>used in desert Veshara</T>
       <path d="M130 32h52m-8-7 9 7-9 7M190 48h-52m8-7-9 7 9 7" fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
     </Fig>
   );
 }
 
-export function Swap({ spot }: { spot: number }) {
+/** How a currency pair is written, and what each part of it means. */
+export function Pair({ spot }: { spot: number }) {
   return (
-    <Fig h={104} label={`One Crown costs ${spot} Dinar today`}>
-      <Coin kind="crown" x={62} y={42} r={32} /><T x={62} y={96} bold>1 Crown</T>
-      <T x={124} y={54} size={34} bold>=</T>
-      {Array.from({ length: 15 }, (_, i) => <Coin key={i} kind="dinar" x={172 + (i % 5) * 28} y={16 + Math.floor(i / 5) * 27} r={12} />)}
-      <T x={228} y={96} bold>{spot} Dinar</T>
+    <Fig h={132} label={`CRW/DNR ${spot} means 1 Crown costs ${spot} Dinar`}>
+      <T x={84} y={42} size={38} bold>CRW</T><T x={134} y={42} size={38} fill={SOFT}>/</T><T x={184} y={42} size={38} bold>DNR</T><T x={272} y={42} size={38} bold>{spot}</T>
+      <g stroke={SOFT} strokeWidth={2} fill="none"><path d="M84 52v14M184 52v14M272 52v14" /></g>
+      <Coin kind="crown" x={84} y={82} r={14} /><Coin kind="dinar" x={184} y={82} r={14} />
+      <T x={84} y={112} size={14}>one of these</T><T x={184} y={112} size={14}>costs, in these</T><T x={272} y={88} size={14}>this many</T>
+      <T x={160} y={130} size={14} fill={SOFT}>{`1 Crown costs ${spot} Dinar`}</T>
+    </Fig>
+  );
+}
+
+/** Dinar profit, swapped back into home money. */
+export function BackToCrowns({ dnr, spot }: { dnr: number; spot: number }) {
+  return (
+    <Fig h={92} label={`${fmt(dnr)} DNR divided by ${spot} is ${fmt(dnr / spot)} CRW`}>
+      <Coin kind="dinar" x={62} y={32} r={26} /><Coin kind="crown" x={258} y={32} r={26} />
+      <path d="M104 40h112m-10-8 10 8-10 8" fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+      <T x={160} y={26} bold>÷ {spot}</T>
+      <T x={62} y={84} bold>{fmt(dnr)} DNR</T><T x={258} y={84} bold>{fmt(dnr / spot)} CRW</T>
     </Fig>
   );
 }
@@ -55,7 +68,7 @@ export function Week({ spot, picked, onPick }: { spot: number; picked: number | 
   const x = (i: number) => 28 + i * 44, y = (p: number) => 64 - (p - spot) * 5.2;
   return (
     <div className="week">
-      <Fig h={142} label={`Price of a Crown over a week: ${DAYS.map((d, i) => `${d} ${prices[i]}`).join(", ")} Dinar`}>
+      <Fig h={142} label={`CRW/DNR over a week: ${DAYS.map((d, i) => `${d} ${prices[i]}`).join(", ")}`}>
         <line x1={12} x2={308} y1={y(spot)} y2={y(spot)} stroke={LEAVE} strokeWidth={1} />
         <polyline points={prices.map((p, i) => `${x(i)},${y(p)}`).join(" ")} fill="none" stroke={SOFT} strokeWidth={3} strokeLinejoin="round" />
         {prices.map((p, i) => (
@@ -80,11 +93,11 @@ export function Middleman({ spot, step }: { spot: number; step: 0 | 1 | 2 }) {
     <g><circle cx={x} cy={28} r={15} fill="#e8b48c" /><path d={`M${x - 21} 74q0-28 21-28t21 28z`} fill={colour} /><T x={x} y={92} size={15} bold>{name}</T></g>
   );
   return (
-    <Fig h={150} label={step === 0 ? "You stand between Gus, who is selling, and Samira, who is buying" : step === 1 ? `Gus sells you a Crown for ${low} Dinar` : `You buy a Crown from Gus for ${low} and sell it to Samira for ${high}, keeping ${high - low} Dinar`}>
+    <Fig h={150} label={step === 0 ? "You stand between Gus, who is selling, and Samira, who is buying" : step === 1 ? `Gus sells you 1,000 CRW at ${low}` : `You buy 1,000 CRW from Gus at ${low} and sell it to Samira at ${high}, keeping ${high - low} DNR on each`}>
       {person(38, "Gus", "#9c6b3f")}{person(160, "You", "#5e8c4a")}{person(282, "Samira", "#2f9c95")}
-      {step >= 1 && <g><Coin kind="crown" x={99} y={30} r={13} /><path d="M70 52h54m-8-6 9 6-9 6" fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" /><T x={99} y={74} size={14}>you pay</T><T x={99} y={92} bold>{low}</T></g>}
-      {step >= 2 && <g><Coin kind="crown" x={221} y={30} r={13} /><path d="M192 52h54m-8-6 9 6-9 6" fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" /><T x={221} y={74} size={14}>she pays</T><T x={221} y={92} bold>{high}</T></g>}
-      {step >= 2 && <g><rect x={72} y={106} width={176} height={36} rx={6} fill={EARN} /><T x={160} y={130} bold fill="#fff8e6">{`${high} − ${low} = ${high - low} Dinar kept`}</T></g>}
+      {step >= 1 && <g><Coin kind="crown" x={99} y={30} r={13} /><path d="M70 52h54m-8-6 9 6-9 6" fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" /><T x={99} y={74} size={14}>you buy at</T><T x={99} y={92} bold>{low}</T></g>}
+      {step >= 2 && <g><Coin kind="crown" x={221} y={30} r={13} /><path d="M192 52h54m-8-6 9 6-9 6" fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" /><T x={221} y={74} size={14}>you sell at</T><T x={221} y={92} bold>{high}</T></g>}
+      {step >= 2 && <g><rect x={40} y={106} width={240} height={36} rx={6} fill={EARN} /><T x={160} y={130} bold fill="#fff8e6">{`${high - low} DNR × 1,000 = ${fmt((high - low) * 1000)} DNR kept`}</T></g>}
     </Fig>
   );
 }
@@ -128,7 +141,7 @@ export function PriceLine({ side, value, spot, zones, label, onChange }: {
             </>
           ) : <rect x={14} y={28} width={292} height={8} rx={4} fill={LEAVE} />}
           <line x1={x(spot)} x2={x(spot)} y1={17} y2={50} stroke={INK} strokeWidth={3} />
-          <T x={x(spot)} y={12} size={14} bold>today {spot}</T>
+          <T x={x(spot)} y={12} size={14} bold>spot {spot}</T>
           <circle cx={x(value)} cy={32} r={12} fill="#fff8e6" stroke={INK} strokeWidth={3} />
         </svg>
         <input id={id} type="range" aria-label={label} min={min} max={max} value={value} onChange={(e) => onChange?.(Number(e.target.value))} />
@@ -138,7 +151,7 @@ export function PriceLine({ side, value, spot, zones, label, onChange }: {
 }
 
 /** Two prices on one line, with the gap between them marked. */
-export function Gap({ spot, price, name, reveal }: { spot: number; price: number; name: string; reveal?: string }) {
+export function Gap({ spot, price, name, reveal, sum }: { spot: number; price: number; name: string; reveal?: string; sum?: string }) {
   const reach = Math.max(6, Math.abs(price - spot) + 3);
   const x = (p: number) => 160 + ((p - spot) / reach) * 128;
   const a = Math.min(x(price), x(spot)), b = Math.max(x(price), x(spot));
@@ -146,13 +159,14 @@ export function Gap({ spot, price, name, reveal }: { spot: number; price: number
   // Close together, the two names would run into each other, so push them apart.
   const spread = Math.max(0, 100 - (b - a)) / 2;
   return (
-    <Fig h={reveal ? 96 : 62} label={`Today's price is ${spot}. ${name} is ${price}.${reveal ? ` ${reveal}` : ""}`}>
+    <Fig h={sum ? 118 : reveal ? 96 : 62} label={`Spot is ${spot}. ${name} ${price}.${reveal ? ` ${reveal}` : ""}${sum ? ` ${sum}` : ""}`}>
       <rect x={14} y={42} width={292} height={6} rx={3} fill={LEAVE} />
       {!same && reveal && <rect x={a} y={41} width={b - a} height={8} fill={SOFT} />}
       <line x1={x(spot)} x2={x(spot)} y1={32} y2={58} stroke={INK} strokeWidth={4} strokeLinecap="round" />
-      <T x={x(spot) - side * spread} y={24} size={15} bold>{same ? `both ${spot}` : `today ${spot}`}</T>
+      <T x={x(spot) - side * spread} y={24} size={15} bold>{same ? `both ${spot}` : `spot ${spot}`}</T>
       {!same && <><circle cx={x(price)} cy={45} r={9} fill={LOSE} stroke="#efddb0" strokeWidth={2} /><T x={x(price) + side * spread} y={24} size={15} bold>{name} {price}</T></>}
-      {reveal && <T x={160} y={86} size={16} bold>{reveal}</T>}
+      {reveal && <T x={160} y={84} size={16} bold={!sum}>{reveal}</T>}
+      {sum && <T x={160} y={110} size={19} bold>{sum}</T>}
     </Fig>
   );
 }
@@ -160,11 +174,11 @@ export function Gap({ spot, price, name, reveal }: { spot: number; price: number
 export function BothSides({ spot }: { spot: number }) {
   const low = spot - 2, high = spot + 2;
   return (
-    <Fig h={128} label={`You buy at ${low}, below today's price of ${spot}, and sell at ${high}, above it. Either way you earn 2.`}>
+    <Fig h={128} label={`You buy at ${low}, below spot at ${spot}, and sell at ${high}, above it. Either way you earn 2 DNR on each CRW.`}>
       <rect x={14} y={50} width={292} height={6} rx={3} fill={LEAVE} />
       <rect x={82} y={48} width={156} height={10} fill={EARN} />
       <line x1={160} x2={160} y1={36} y2={70} stroke={INK} strokeWidth={4} strokeLinecap="round" />
-      <T x={160} y={26} bold>today {spot}</T>
+      <T x={160} y={26} bold>spot {spot}</T>
       <circle cx={82} cy={53} r={11} fill="#fff8e6" stroke={INK} strokeWidth={3} /><circle cx={238} cy={53} r={11} fill="#fff8e6" stroke={INK} strokeWidth={3} />
       <T x={82} y={90} bold>I buy at {low}</T><T x={238} y={90} bold>I sell at {high}</T>
       <T x={82} y={110} size={14} fill={SOFT}>2 below: you earn</T><T x={238} y={110} size={14} fill={SOFT}>2 above: you earn</T>
@@ -206,7 +220,7 @@ export function Overnight({ spot, move, onDone }: { spot: number; move: number; 
   const x = (i: number) => 52 + (i / N) * 216, y = (p: number) => 52 - (p - spot) * 5.5;
   const pts = Array.from({ length: n + 1 }, (_, i) => `${x(i)},${y(at(i))}`).join(" ");
   return (
-    <Fig h={108} label={`Overnight a Crown went from ${spot} to ${spot + move} Dinar`}>
+    <Fig h={108} label={`Overnight CRW/DNR went from ${spot} to ${spot + move}`}>
       <line x1={52} x2={268} y1={y(spot)} y2={y(spot)} stroke={LEAVE} strokeWidth={2} strokeDasharray="4 5" />
       <polyline points={pts} fill="none" stroke={SOFT} strokeWidth={3} strokeLinejoin="round" />
       <circle cx={52} cy={y(spot)} r={6} fill={INK} /><circle cx={x(n)} cy={y(at(n))} r={7} fill={INK} stroke="#efddb0" strokeWidth={2} />

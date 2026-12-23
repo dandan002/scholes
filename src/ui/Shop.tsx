@@ -31,7 +31,7 @@ export function Shop() {
                 {w.dye && <i style={{ background: w.dye[0] }} />}
                 <span><b>{w.name}</b><small>{w.about}</small></span>
               </button>
-              {!owned ? <button disabled={p.gold < w.price} aria-label={`Buy ${w.name} for ${w.price} gold`} onClick={() => buy(w)}><span className="coin" />{w.price}</button>
+              {!owned ? <button disabled={p.gold < w.price} aria-label={`Buy ${w.name} for ${w.price} Crowns`} onClick={() => buy(w)}><span className="coin" />{w.price}</button>
                 : wearable ? <button className="quiet" onClick={() => { tryOn(null); wear(w, !worn); }}>{worn ? "Take off" : "Wear"}</button>
                 : <em>Yours</em>}
             </li>

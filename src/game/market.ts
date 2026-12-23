@@ -1,5 +1,7 @@
 // The rules of level 1, with no graphics: judging prices, quoting them, and what the book is worth.
-// Everything is priced in Dinar per Crown. A customer who "buys" takes Crowns from you.
+// There is one currency pair, CRW/DNR: how many Dinar (DNR) one Crown (CRW) costs. It works like USD/JPY.
+// Trades settle in DNR, but Crowns are home money, so profit and loss is always shown in CRW.
+// A customer who "buys" takes Crowns from you and pays in Dinar.
 export type Side = "buys" | "sells";
 export type Opinion = "cheap" | "fair" | "dear";
 export type Grade = "right" | "wrong" | "good" | "thin" | "greedy" | "giveaway" | "terrible";
@@ -18,7 +20,8 @@ export interface Customer {
 export interface Day { customers: Customer[]; move: number }
 export interface Result {
   grade: Grade; gold: number; title: string; text: string; book: Book;
-  price?: number; side?: Side; traded?: boolean;   // for prices you named: which one counted, and did they take it
+  // For prices you named: which one counted, did they take it, and what the trade made in each currency.
+  price?: number; side?: Side; traded?: boolean; dnr?: number; crw?: number;
 }
 
 export const EMPTY: Book = { crowns: 0, dinar: 0 };
@@ -27,8 +30,12 @@ export const WAGES: Record<Grade, number> = {
   right: 10, wrong: 0, good: 15, thin: 8, greedy: 0, giveaway: 3, terrible: 0,
 };
 
-/** What you make if a Crown ends up costing `spot`. */
-export const profitAt = (book: Book, spot: number) => book.dinar + book.crowns * spot;
+export const fmt = (n: number) => Math.abs(n).toLocaleString("en-US");
+export const signed = (n: number) => (n > 0 ? `+${fmt(n)}` : n < 0 ? `\u2212${fmt(n)}` : "0");
+const whole = (n: number) => Math.round(n) + 0;             // + 0 turns -0 into 0
+
+/** Profit and loss in Crowns if CRW/DNR ends up at `spot`: swap every Dinar back, then count the Crowns. */
+export const profitAt = (book: Book, spot: number) => whole(book.crowns + book.dinar / spot);
 
 export function trade(book: Book, side: Side, amount: number, price: number): Book {
   const sign = side === "buys" ? 1 : -1;
@@ -51,7 +58,7 @@ export function judge(customer: Customer, answer: Opinion, spot: number, book: B
   return {
     grade, book, gold: WAGES[grade],
     title: grade === "right" ? "Quite right" : "Not quite",
-    text: `A Crown is worth ${spot} today and he wants ${offer}. ${gap === 0 ? "That's exactly what it's worth, so it's fair." : gap <= PATIENCE ? "That's very close, so it's fair." : `So it's ${word}.`}`,
+    text: `CRW/DNR is ${spot} and his price is ${offer}. ${gap === 0 ? "That's exactly spot, so it's fair." : gap <= PATIENCE ? "That's very close, so it's fair." : `So it's ${word}.`}`,
   };
 }
 
@@ -72,7 +79,7 @@ export function quote(customer: Customer, buyAt: number, sellAt: number, spot: n
     const lost = trade(trade(book, "sells", amount, buyAt), "buys", amount, sellAt);
     return {
       grade: "terrible", gold: 0, book: lost, title: "He used both prices",
-      text: `You buy at ${buyAt} but sell at ${sellAt}. He sold you ${amount} Crowns and bought them straight back for less. Your buying price should always be the lower one.`,
+      text: `You buy at ${buyAt} but sell at ${sellAt}. He sold you ${fmt(amount)} CRW and bought it straight back for less. Your buying price should always be the lower one.`,
     };
   }
   let side = customer.side;
@@ -82,30 +89,31 @@ export function quote(customer: Customer, buyAt: number, sellAt: number, spot: n
   }
   const price = side === "buys" ? sellAt : buyAt;
   const e = edge(side, price, spot), g = grade(e);
-  const did = side === "buys" ? "sold" : "bought", each = `${Math.abs(e)} Dinar on each`;
+  const did = side === "buys" ? "sold" : "bought";
   const next = g === "greedy" ? book : trade(book, side, amount, price);
-  const deal = `You ${did} ${amount} Crowns for ${price} each, and they're worth ${spot}`;
+  const deal = `You ${did} ${fmt(amount)} CRW at ${price}, and spot is ${spot}`;
+  const dnr = e * amount, crw = whole(dnr / spot);
   return {
-    grade: g, gold: WAGES[g], book: next, price, side, traded: g !== "greedy",
+    grade: g, gold: WAGES[g], book: next, price, side, traded: g !== "greedy", dnr, crw,
     title: { good: "It's a deal", thin: "A deal, just", greedy: "They walked away", giveaway: "They grinned and paid", terrible: "They ran off laughing", right: "", wrong: "" }[g],
     text: {
-      good: `${deal}. You earned ${each}.`,
+      good: `${deal}. That's ${fmt(crw)} CRW of profit for the House.`,
       thin: `${deal}. A happy customer, but you made nothing.`,
-      greedy: `A Crown is worth ${spot} today, so ${price} was too far off. Stay within ${PATIENCE} of it and they'll say yes.`,
-      giveaway: `${deal}. You gave away ${each}.`,
-      terrible: `${deal}. You gave away ${each}, and the Minister saw it.`,
+      greedy: `Spot is ${spot}, so ${price} was too far off. Stay within ${PATIENCE} of it and they'll say yes.`,
+      giveaway: `${deal}. The House lost ${fmt(crw)} CRW.`,
+      terrible: `${deal}. The House lost ${fmt(crw)} CRW, and the Minister saw it.`,
       right: "", wrong: "",
     }[g],
   };
 }
 
 export function night(book: Book, spot: number, move: number) {
-  const fromPrices = profitAt(book, spot), fromMove = book.crowns * move;
+  const fromPrices = profitAt(book, spot), total = profitAt(book, spot + move), fromMove = total - fromPrices;
   const n = Math.abs(book.crowns), dearer = move > 0;
   const line = book.crowns === 0
-    ? "You bought as many Crowns as you sold, so the price moving couldn't touch you. Traders call that being flat."
-    : `You ended the day ${book.crowns > 0 ? "holding" : "owing"} ${n} Crowns. They got ${dearer ? "more expensive" : "cheaper"} overnight, and that ${fromMove > 0 ? "made" : "cost"} you ${Math.abs(fromMove)} Dinar.`;
-  return { fromPrices, fromMove, total: fromPrices + fromMove, line };
+    ? "You bought as much CRW as you sold, so the move barely touched you. Traders call that being flat."
+    : `You ended the day ${book.crowns > 0 ? "holding" : "owing"} ${fmt(n)} CRW. CRW/DNR went ${dearer ? "up" : "down"}, so that ${fromMove > 0 ? "made" : "cost"} you ${fmt(fromMove)} CRW.`;
+  return { fromPrices, fromMove, total, line };
 }
 
 /** The Minister judges your prices, never your luck. */
@@ -120,17 +128,17 @@ const FIRST: Day = {
   move: 2,
   customers: [
     { who: "courier", kind: "judge", side: "buys", amount: 0, offer: 112,
-      line: "The money-changer by the bridge wants 112 Dinar for a Crown. Is that a good price?",
-      tip: "Compare his price with today's price, 100. That's what a Crown is really worth." },
+      line: "The money-changer by the bridge is selling CRW/DNR at 112. Is that a good price?",
+      tip: "Spot is 100, so one Crown is really worth 100 Dinar. Is he asking more or less?" },
     { who: "farmer", kind: "judge", side: "buys", amount: 0, offer: 91,
-      line: "A fellow at the gate is selling Crowns for 91 Dinar. Seems friendly. What do you think?",
-      tip: "Same again. Is 91 above or below what a Crown is worth?" },
-    { who: "merchant", kind: "one", side: "buys", amount: 20,
-      line: "I'd like to buy 20 Crowns, please. What will you charge me for each?",
-      tip: "She's buying, so you're selling. Go a little above today's price." },
-    { who: "baker", kind: "one", side: "sells", amount: 10,
-      line: "I've got 10 Crowns to sell. What will you give me for each?",
-      tip: "This time you're the one buying. So go a little below today's price." },
+      line: "A fellow at the gate is selling CRW/DNR at 91. Seems friendly. What do you think?",
+      tip: "Same again. Is 91 above or below spot?" },
+    { who: "merchant", kind: "one", side: "buys", amount: 2000,
+      line: "I'd like to buy 2,000 CRW, please, and I'll pay in DNR. What's your price?",
+      tip: "She's buying, so you're selling. Go a little above spot." },
+    { who: "baker", kind: "one", side: "sells", amount: 1000,
+      line: "I've got 1,000 CRW to sell, and I need DNR for flour. What's your price?",
+      tip: "This time you're the one buying. So go a little below spot." },
   ],
 };
 /** Day 2 adds the one new idea: naming two prices at once. */
@@ -138,13 +146,13 @@ const second = (spot: number): Day => ({
   move: -4,
   customers: [
     { who: "courier", kind: "judge", side: "buys", amount: 0, offer: spot + 1,
-      line: `The money-changer by the bridge has had a think. He wants ${spot + 1} now. Better?`,
+      line: `The money-changer has had a think. He's selling CRW/DNR at ${spot + 1} now. Better?`,
       tip: "It doesn't have to match exactly. Up to 3 away is close enough to be fair." },
-    { who: "farmer", kind: "one", side: "sells", amount: 20, line: "Sold some geese in Veshara, so I've 20 Crowns going spare. What'll you pay for each?" },
-    { who: "merchant", kind: "one", side: "buys", amount: 10, line: "Back again! I need 10 Crowns. How much for each?" },
-    { who: "traveller", kind: "two", side: "sells", amount: 10, line: "Ten Crowns. I won't say if I'm buying or selling. Name both your prices.",
-      tip: "One price just below today's, and one just above." },
-    { who: "baker", kind: "two", side: "buys", amount: 10, line: "I heard we can ask for both prices now? Go on then, 10 Crowns." },
+    { who: "farmer", kind: "one", side: "sells", amount: 2000, line: "Off to Veshara to buy geese. I want to sell 2,000 CRW for DNR. Your price?" },
+    { who: "merchant", kind: "one", side: "buys", amount: 1000, line: "Back again! I need to buy 1,000 CRW. Your price?" },
+    { who: "traveller", kind: "two", side: "sells", amount: 1000, line: "CRW/DNR, in 1,000. I won't say if I'm buying or selling. Name both your prices.",
+      tip: "One price just below spot, and one just above." },
+    { who: "baker", kind: "two", side: "buys", amount: 1000, line: "I heard we can ask for both prices now? Go on then, CRW/DNR in 1,000." },
   ],
 });
 
@@ -170,14 +178,14 @@ export function makeDay(number: number, spot: number): Day {
     [people[i], people[j]] = [people[j]!, people[i]!];
   }
   const make = (who: Who, kind: Customer["kind"]): Customer => {
-    const side: Side = r() < 0.5 ? "buys" : "sells", amount = pick([10, 20, 30]);
+    const side: Side = r() < 0.5 ? "buys" : "sells", amount = pick([1000, 2000, 3000]);
     if (kind === "judge") {
       const offer = spot + pick([-12, -9, -7, -1, 1, 2, 7, 10, 13]);
-      return { who, kind, side, amount: 0, offer, line: `Someone in the square is selling Crowns for ${offer} Dinar. Is that a good price?` };
+      return { who, kind, side, amount: 0, offer, line: `Someone in the square is selling CRW/DNR at ${offer}. Is that a good price?` };
     }
-    const line = kind === "two" ? `I'm trading ${amount} Crowns today. Tell me both your prices.`
-      : side === "buys" ? `I'd like to buy ${amount} Crowns. What will you charge me for each?`
-      : `I'm selling ${amount} Crowns. What will you pay me for each?`;
+    const line = kind === "two" ? `CRW/DNR in ${fmt(amount)}, please. Both your prices.`
+      : side === "buys" ? `I'd like to buy ${fmt(amount)} CRW. What's your price?`
+      : `I'm selling ${fmt(amount)} CRW. What's your price?`;
     return { who, kind, side, amount, line };
   };
   // Spot wanders, but is nudged back towards 100 so the numbers stay friendly.

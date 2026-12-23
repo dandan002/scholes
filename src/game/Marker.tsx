@@ -3,13 +3,13 @@ import { useMemo, useRef } from "react";
 import { Shape, type Group, type Mesh } from "three";
 import { CENTRE } from "./body";
 import { useStations } from "./Cast";
-import { STATIONS, STEPS, type StationId } from "./script";
+import { STATIONS, goalFor, type StationId } from "./script";
 import { isBusy, stage, useGame } from "./store";
 
 /** A gold diamond over whoever the tutorial wants you to see next, and an arrow at your feet pointing the way. */
 export function Marker() {
   const place = useGame((s) => s.place);
-  const step = useGame((s) => STEPS[s.progress.step]);
+  const step = useGame((s) => goalFor(s.progress));
   const busy = useGame(isBusy);
   const stations = useStations(place);
   const ref = useRef<Mesh>(null);
