@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { fmt } from "../game/market";
+import { fmt, type Side } from "../game/market";
 import { finishLesson, useGame } from "../game/store";
 import { Dots } from "./Board";
-import { BackToCrowns, BothSides, Middleman, Pair, PriceLine, TwoCoins, Week, zoneOf } from "./figures";
+import { BackToCrowns, BothSides, Legs, Middleman, Pair, PriceLine, TwoCoins, Week, zoneOf } from "./figures";
 
 /** Aldwin's lessons: one idea a page, each with a picture, and something to do before moving on. */
 export function Lesson() {
@@ -28,6 +28,10 @@ function Pairs() {
   const [page, setPage] = useState(0);
   const [sum, setSum] = useState<number | null>(null);
   const [day, setDay] = useState<{ i: number; price: number } | null>(null);
+  const [side, setSide] = useState<Side | null>(null);
+  const [leg, setLeg] = useState<0 | 1 | 2>(0);
+  const [tried, setTried] = useState<Side | null>(null);
+  const [both, setBoth] = useState(false);
   const [deal, setDeal] = useState<0 | 1 | 2>(0);
   const [price, setPrice] = useState(spot);
   const [score, setScore] = useState<number | null>(null);
@@ -43,11 +47,11 @@ function Pairs() {
       </>,
     },
     {
-      title: "CRW/DNR", ready: sum === spot * 2,
+      title: "CRWDNR", ready: sum === spot * 2,
       body: <>
         <p>Prices are written as a <b>pair</b>, like this:</p>
         <Pair spot={spot} />
-        <p>Today's price is called <b>spot</b>. Quick check: with CRW/DNR at {spot}, what do <b>2 CRW</b> cost?</p>
+        <p>Today's price is called <b>spot</b>. Quick check: with CRWDNR at {spot}, what do <b>2 CRW</b> cost?</p>
         <div className="row">
           {[spot + 2, spot * 2].map((n) => <button key={n} className={sum === n ? "picked" : "choice"} onClick={() => setSum(n)}>{n} DNR</button>)}
         </div>
@@ -57,27 +61,44 @@ function Pairs() {
     {
       title: "Spot keeps moving", ready: day?.i === 3,
       body: <>
-        <p>When CRW/DNR goes <b>up</b>, a Crown costs more Dinar. When it goes <b>down</b>, a Crown is cheaper. Here's this week.</p>
+        <p>When CRWDNR goes <b>up</b>, a Crown costs more Dinar. When it goes <b>down</b>, a Crown is cheaper. Here's this week.</p>
         <Week spot={spot} picked={day?.i ?? null} onPick={(i, p) => setDay({ i, price: p })} />
         <p className="tip">{day === null ? <><b>Tap the day</b> when a Crown was cheapest.</>
-          : day.i === 3 ? `Yes, CRW/DNR was ${day.price} on Thursday. As for tomorrow, nobody knows. Not even me.`
+          : day.i === 3 ? `Yes, CRWDNR was ${day.price} on Thursday. As for tomorrow, nobody knows. Not even me.`
           : `It was ${day.price} that day. Look for the lowest point on the line.`}</p>
+      </>,
+    },
+    {
+      title: "Buy and sell CRWDNR", ready: both,
+      body: <>
+        <p>To <b>buy CRWDNR</b> is to get Crowns and pay Dinar. To <b>sell CRWDNR</b> is the reverse. Two coins move, so every trade has two <b>legs</b>.</p>
+        <Legs side={side ?? "buys"} amount={1000} price={spot} name="Samira" show={leg} />
+        <p className="tip">{!side || !leg ? "Try both, and I'll talk you through each leg."
+          : leg === 1 ? <><b>The Crown leg.</b> {side === "sells" ? "You bought, so 1,000 CRW comes in to you." : "You sold, so 1,000 CRW goes out to Samira."}</>
+          : <><b>The Dinar leg.</b> {side === "sells" ? "You pay for them" : "She pays you"}: 1,000 × {spot} = {fmt(1000 * spot)} DNR {side === "sells" ? "goes out" : "comes in"}.{!both && ` Now try ${side === "sells" ? "selling" : "buying"}.`}</>}</p>
+        {leg === 1 ? <button className="wide choice" onClick={() => { setLeg(2); if (tried && tried !== side) setBoth(true); setTried(side); }}>And the other leg?</button> : (
+          <div className="row">
+            {(["sells", "buys"] as Side[]).map((s) => <button key={s} className={side === s ? "picked" : "choice"} onClick={() => { setSide(s); setLeg(1); }}>{s === "sells" ? "Buy" : "Sell"} CRWDNR</button>)}
+          </div>
+        )}
       </>,
     },
     {
       title: "How we earn", ready: deal === 2,
       body: <>
-        <p>We stand in the middle. Buy CRW <b>a little below</b> spot, sell it <b>a little above</b>, and keep the gap.</p>
+        <p>We stand in the middle. Buy CRWDNR <b>a little below</b> spot, sell it <b>a little above</b>, and keep the gap.</p>
         <Middleman spot={spot} step={deal} />
-        {deal < 2 ? <button className="wide choice" onClick={() => setDeal((deal + 1) as 1 | 2)}>{deal === 0 ? `Buy 1,000 CRW from Gus at ${spot - 2}` : `Sell it to Samira at ${spot + 2}`}</button>
-          : <p className="tip">Everyone got what they wanted, and we kept 4,000 DNR. But how much is that in <b>our</b> money?</p>}
+        {deal < 2 ? <button className="wide choice" onClick={() => setDeal((deal + 1) as 1 | 2)}>{deal === 0 ? `Buy 1,000 CRWDNR from Gus at ${spot - 2}` : `Sell it to Samira at ${spot + 2}`}</button>
+          : null}
+        {deal === 1 && <p className="tip">Gus sold, so we bought. <b>1,000 CRW</b> came in, and <b>{fmt(1000 * (spot - 2))} DNR</b> went out.</p>}
+        {deal === 2 && <p className="tip">Samira bought, so we sold. <b>1,000 CRW</b> went out, and <b>{fmt(1000 * (spot + 2))} DNR</b> came in. The Crowns cancel, and we kept 4,000 DNR.</p>}
       </>,
     },
     {
       title: "Keeping score in Crowns", ready: score === 1,
       body: <>
-        <p>Customers pay us in Dinar, so that's how profit arrives. We swap it back into Crowns, because Crowns are home.</p>
-        <BackToCrowns dnr={spot * 40} spot={spot} />
+        <p>We kept 4,000 DNR, but how much is that in our own money? Divide by spot to swap it back into Crowns.</p>
+        <BackToCrowns dnr={4000} spot={spot} />
         <p>That's our <b>P&L</b>, short for profit and loss. It's always in CRW. Your go: what's <b>{fmt(spot * 20)} DNR</b> in Crowns?</p>
         <div className="row">
           {["200 CRW", "20 CRW"].map((t, i) => <button key={t} className={score === i ? "picked" : "choice"} onClick={() => setScore(i)}>{t}</button>)}
@@ -88,7 +109,7 @@ function Pairs() {
     {
       title: "Your turn", ready: zone === "earn",
       body: <>
-        <p>Samira wants to buy 1,000 CRW. <b>Slide your price</b> until you earn something and she still says yes.</p>
+        <p>Samira wants to buy 1,000 CRWDNR. <b>Slide your price</b> until you earn something and she still says yes.</p>
         <PriceLine side="buys" value={price} spot={spot} zones label="I'll sell at" onChange={setPrice} />
         <p className="tip">{{
           even: "That's exactly spot. You'd earn nothing. Try a little higher.",

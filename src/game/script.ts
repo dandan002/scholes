@@ -28,7 +28,7 @@ export const STATIONS: Record<StationId, Station> = {
       "You're starting at the Royal Trading House, the big one with the columns. Follow the gold arrow, it always shows where to go next.",
       "Oh, and here's 10 Crowns to get you started. There are shops round the square if you fancy a look, but there's no need.",
     ] : [
-      `CRW/DNR is ${p.spot} this morning.`,
+      `CRWDNR is ${p.spot} this morning.`,
       p.days === 0 ? "No idea what that means? Don't worry. Aldwin the wizard explains it all, inside the Trading House." : "There's always another customer. Open your desk whenever you like.",
     ]),
   },
@@ -43,8 +43,8 @@ export const STATIONS: Record<StationId, Station> = {
   wizard: {
     place: "hall", name: "Aldwin, the wizard", action: "Ask the wizard", model: "wizard", at: "wizard", reach: 3.4,        // from any side of his table
     lines: (p) => [
-      p.days < 2 ? `CRW/DNR is ${p.spot} today. Stay within 3 of that, on the side that earns.`
-        : `CRW/DNR is ${p.spot} today. If you end the day owing CRW, hope it goes down. If you're holding CRW, hope it goes up.`,
+      p.days < 2 ? `CRWDNR is ${p.spot} today. Stay within 3 of that, on the side that earns.`
+        : `CRWDNR is ${p.spot} today. If you end the day owing CRW, hope it goes down. If you're holding CRW, hope it goes up.`,
     ],
     choices: [{ label: "Thank you, Aldwin." }, { label: "Can you show me the lesson again?", lesson: true }],
   },

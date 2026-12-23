@@ -32,7 +32,7 @@ export function Board() {
         c.fillStyle = "#efddb0";
         c.textAlign = "center";
         c.font = '700 84px "Almendra", serif';
-        c.fillText(`CRW/DNR ${spot}`, W / 2, H / 2 - 50);
+        c.fillText(`CRWDNR ${spot}`, W / 2, H / 2 - 50);
         c.fillStyle = "#a9b4c2";
         c.font = '400 50px "Alegreya Sans", sans-serif';
         c.fillText("1 Crown costs this many Dinar", W / 2, H / 2 + 45);
@@ -41,7 +41,7 @@ export function Board() {
         c.font = '700 50px "Almendra", serif';
         c.fillStyle = "#efddb0";
         c.textAlign = "left";
-        c.fillText("CRW/DNR", 60, 58);
+        c.fillText("CRWDNR", 60, 58);
         c.textAlign = "right";
         c.fillText("P&L in CRW", W - 60, 58);
         ladder(day.book, spot).forEach((row, i) => {

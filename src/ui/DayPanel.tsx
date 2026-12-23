@@ -1,9 +1,9 @@
 import { useCallback, useState } from "react";
-import { BONUS, WAGES, fmt, night, quote, verdict, type Customer, type Opinion } from "../game/market";
+import { BONUS, WAGES, fmt, legs, night, quote, verdict, type Customer, type Opinion, type Who } from "../game/market";
 import { CUSTOMERS } from "../game/script";
 import { answer, collect, morning, nextCustomer, offer, useGame, type DayState } from "../game/store";
 import { BoardLesson, WhatIf, useKnows } from "./Board";
-import { Bars, Gap, Overnight, PriceLine } from "./figures";
+import { Bars, Gap, Legs, Overnight, PriceLine } from "./figures";
 
 const COACHED_DAYS = 2;     // coloured price lines, and a warning before a mistake
 
@@ -49,11 +49,11 @@ function Ask({ customer, spot }: { customer: Customer; spot: number }) {
       {warning ? (
         <>
           <p className="tip"><b>Aldwin:</b> Wait! {warning}</p>
-          <div className="row"><button onClick={() => setWarning(null)}>Let me change it</button><button className="quiet" onClick={() => offer(buyAt, sellAt)}>Say it anyway</button></div>
+          <div className="row"><button onClick={() => setWarning(null)}>Let me change it</button><button className="quiet" onClick={() => offer(buyAt, sellAt)}>Do it anyway</button></div>
         </>
       ) : (
         <button className="wide" onClick={name}>
-          {both ? `Say “${buyAt} and ${sellAt}”` : `Say “CRW/DNR at ${side === "buys" ? sellAt : buyAt}”`}
+          {both ? `Buy at ${buyAt}, sell at ${sellAt}` : side === "buys" ? `Sell CRWDNR at ${sellAt}` : `Buy CRWDNR at ${buyAt}`}
           {coached && !both && each > 0 && each <= 3 && <small>{fmt(each * amount)} DNR, or {Math.round((each * amount) / spot)} CRW of profit</small>}
         </button>
       )}
@@ -61,24 +61,45 @@ function Ask({ customer, spot }: { customer: Customer; spot: number }) {
   );
 }
 
+const SHORT: Record<Who, string> = { courier: "Pip", farmer: "Bram", merchant: "Samira", baker: "Gus", traveller: "Traveller" };
+
 function Outcome({ day, spot }: { day: DayState; spot: number }) {
   const customer = day.customers[day.index]!, result = day.result!;
   const knowsBoard = useKnows("board");
   const [reading, setReading] = useState(false);
+  const coached = useGame((s) => s.progress.days < COACHED_DAYS);
+  const [sawLegs, setSawLegs] = useState(!coached);
   const { price, side, traded, dnr = 0, crw = 0 } = result;
   const judged = customer.kind === "judge";
   if (reading && !knowsBoard) return <><h2>What you owe and own</h2><BoardLesson book={day.book} spot={spot} /></>;
+  const pay = <b className="wage">{WAGES[result.grade] ? <><i className="coin" />+{WAGES[result.grade]} CRW pay</> : "No pay"}</b>;
+  const leg = traded && side && price !== undefined ? legs(side, customer.amount, price) : null;
+  if (leg && !sawLegs) {
+    const sold = side === "buys", name = SHORT[customer.who];
+    return (
+      <>
+        <header><h2>{result.title}</h2>{pay}</header>
+        <Legs side={side!} amount={customer.amount} price={price!} name={name} />
+        <div className="tip">
+          <p><b>Aldwin:</b> You {leg.did} CRWDNR at {price}. Every trade has two legs.</p>
+          <p><b>The Crown leg:</b> {fmt(customer.amount)} CRW {sold ? `goes out to ${name}` : `comes in from ${name}`}.</p>
+          <p><b>The Dinar leg:</b> {fmt(customer.amount)} × {price} = {fmt(customer.amount * price!)} DNR {sold ? "comes in" : "goes out"}.</p>
+        </div>
+        <button className="wide" onClick={() => setSawLegs(true)}>What did we make?</button>
+      </>
+    );
+  }
   const gap = price === undefined ? 0 : Math.abs(price - spot);
   const lesson = !judged && !knowsBoard && day.book.crowns !== 0;
   return (
     <>
-      <header><h2>{result.title}</h2><b className="wage">{WAGES[result.grade] ? <><i className="coin" />+{WAGES[result.grade]} CRW pay</> : "No pay"}</b></header>
+      <header><h2>{result.title}</h2>{pay}</header>
       {judged
         ? <Gap spot={spot} price={customer.offer!} name="his price" reveal={customer.offer === spot ? "No difference at all" : `${Math.abs(customer.offer! - spot)} DNR ${customer.offer! > spot ? "above" : "below"} spot`} />
         : price !== undefined && <Gap spot={spot} price={price} name={side === "buys" ? "you sold at" : "you bought at"}
             reveal={!traded ? "Too far away" : gap === 0 ? "No gap, so nothing earned" : `${gap} DNR × ${fmt(customer.amount)} = ${fmt(dnr)} DNR`}
             sum={traded && gap ? `÷ ${spot} = ${fmt(crw)} CRW ${dnr > 0 ? "profit" : "lost"}` : undefined} />}
-      <p>{result.text}</p>
+      <p className="tip"><b>Aldwin:</b> {leg && !coached ? `You ${leg.did} CRWDNR at ${price}, so ${leg.out} went out and ${leg.in} came in.` : result.text}</p>
       {!judged && knowsBoard && <WhatIf book={day.book} spot={spot} />}
       <button className="wide" onClick={() => (lesson ? setReading(true) : nextCustomer())}>
         {lesson ? "What does that do to my board?" : day.index + 1 < day.customers.length ? "Next customer" : "Close the desk"}

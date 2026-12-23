@@ -1,6 +1,6 @@
 // The teaching pictures. Drawn as SVG so they stay sharp, with real text so they can be read aloud.
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { fmt, signed, type Side } from "../game/market";
+import { fmt, legs, signed, type Side } from "../game/market";
 
 /** Earning is blue and losing is red (not green and red, which many people can't tell apart). Signs back them up. */
 const EARN = "#1a64b0", LOSE = "#a8283a", INK = "#26222e", SOFT = "#6a4527", LEAVE = "#b9a77f";
@@ -39,9 +39,9 @@ export function TwoCoins() {
 /** How a currency pair is written, and what each part of it means. */
 export function Pair({ spot }: { spot: number }) {
   return (
-    <Fig h={132} label={`CRW/DNR ${spot} means 1 Crown costs ${spot} Dinar`}>
-      <T x={84} y={42} size={38} bold>CRW</T><T x={134} y={42} size={38} fill={SOFT}>/</T><T x={184} y={42} size={38} bold>DNR</T><T x={272} y={42} size={38} bold>{spot}</T>
-      <g stroke={SOFT} strokeWidth={2} fill="none"><path d="M84 52v14M184 52v14M272 52v14" /></g>
+    <Fig h={132} label={`CRWDNR ${spot} means 1 Crown costs ${spot} Dinar`}>
+      <T x={132} y={42} size={38} bold anchor="end">CRW</T><T x={133} y={42} size={38} bold fill={SOFT} anchor="start">DNR</T><T x={272} y={42} size={38} bold>{spot}</T>
+      <g stroke={SOFT} strokeWidth={2} fill="none"><path d="M96 52l-10 13M170 52l12 13M272 52v14" /></g>
       <Coin kind="crown" x={84} y={82} r={14} /><Coin kind="dinar" x={184} y={82} r={14} />
       <T x={84} y={112} size={14}>one of these</T><T x={184} y={112} size={14}>costs, in these</T><T x={272} y={88} size={14}>this many</T>
       <T x={160} y={130} size={14} fill={SOFT}>{`1 Crown costs ${spot} Dinar`}</T>
@@ -68,7 +68,7 @@ export function Week({ spot, picked, onPick }: { spot: number; picked: number | 
   const x = (i: number) => 28 + i * 44, y = (p: number) => 64 - (p - spot) * 5.2;
   return (
     <div className="week">
-      <Fig h={142} label={`CRW/DNR over a week: ${DAYS.map((d, i) => `${d} ${prices[i]}`).join(", ")}`}>
+      <Fig h={142} label={`CRWDNR over a week: ${DAYS.map((d, i) => `${d} ${prices[i]}`).join(", ")}`}>
         <line x1={12} x2={308} y1={y(spot)} y2={y(spot)} stroke={LEAVE} strokeWidth={1} />
         <polyline points={prices.map((p, i) => `${x(i)},${y(p)}`).join(" ")} fill="none" stroke={SOFT} strokeWidth={3} strokeLinejoin="round" />
         {prices.map((p, i) => (
@@ -86,14 +86,28 @@ export function Week({ spot, picked, onPick }: { spot: number; picked: number | 
   );
 }
 
+const person = (x: number, name: string, colour: string) => (
+  <g><circle cx={x} cy={28} r={15} fill="#e8b48c" /><path d={`M${x - 21} 74q0-28 21-28t21 28z`} fill={colour} /><T x={x} y={92} size={15} bold>{name}</T></g>
+);
+
+/** One trade, two legs: Crowns go one way and Dinar the other. `show` is how many legs to draw. */
+export function Legs({ side, amount, price, name, show = 2 }: { side: Side; amount: number; price: number; name: string; show?: 0 | 1 | 2 }) {
+  const leg = legs(side, amount, price), sold = side === "buys";
+  const arrow = (y: number, right: boolean) => <path d={right ? `M78 ${y}h160m-9-7 10 7-10 7` : `M239 ${y}h-160m9-7-10 7 10 7`} fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />;
+  return (
+    <Fig h={98} label={show === 0 ? `You and ${name}` : `You ${leg.did} CRWDNR. ${show === 2 ? `${leg.out} goes to ${name}, and ${leg.in} comes to you.` : `${fmt(amount)} CRW goes to ${sold ? name : "you"}.`}`}>
+      {person(38, "You", "#5e8c4a")}{person(282, name, "#2f9c95")}
+      {show >= 1 && <g><Coin kind="crown" x={106} y={17} r={11} /><T x={174} y={22} bold>{fmt(amount)} CRW</T>{arrow(38, sold)}</g>}
+      {show >= 2 && <g><Coin kind="dinar" x={106} y={64} r={11} /><T x={174} y={69} bold>{fmt(amount * price)} DNR</T>{arrow(85, !sold)}</g>}
+    </Fig>
+  );
+}
+
 /** Buy a little below, sell a little above, keep the gap. `step` is how much of the story to show. */
 export function Middleman({ spot, step }: { spot: number; step: 0 | 1 | 2 }) {
   const low = spot - 2, high = spot + 2;
-  const person = (x: number, name: string, colour: string) => (
-    <g><circle cx={x} cy={28} r={15} fill="#e8b48c" /><path d={`M${x - 21} 74q0-28 21-28t21 28z`} fill={colour} /><T x={x} y={92} size={15} bold>{name}</T></g>
-  );
   return (
-    <Fig h={150} label={step === 0 ? "You stand between Gus, who is selling, and Samira, who is buying" : step === 1 ? `Gus sells you 1,000 CRW at ${low}` : `You buy 1,000 CRW from Gus at ${low} and sell it to Samira at ${high}, keeping ${high - low} DNR on each`}>
+    <Fig h={150} label={step === 0 ? "You stand between Gus, who is selling, and Samira, who is buying" : step === 1 ? `Gus sells you 1,000 CRWDNR at ${low}` : `You buy 1,000 CRWDNR from Gus at ${low} and sell it to Samira at ${high}, keeping ${high - low} DNR on each`}>
       {person(38, "Gus", "#9c6b3f")}{person(160, "You", "#5e8c4a")}{person(282, "Samira", "#2f9c95")}
       {step >= 1 && <g><Coin kind="crown" x={99} y={30} r={13} /><path d="M70 52h54m-8-6 9 6-9 6" fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" /><T x={99} y={74} size={14}>you buy at</T><T x={99} y={92} bold>{low}</T></g>}
       {step >= 2 && <g><Coin kind="crown" x={221} y={30} r={13} /><path d="M192 52h54m-8-6 9 6-9 6" fill="none" stroke={SOFT} strokeWidth={3} strokeLinecap="round" /><T x={221} y={74} size={14}>you sell at</T><T x={221} y={92} bold>{high}</T></g>}
@@ -220,7 +234,7 @@ export function Overnight({ spot, move, onDone }: { spot: number; move: number; 
   const x = (i: number) => 52 + (i / N) * 216, y = (p: number) => 52 - (p - spot) * 5.5;
   const pts = Array.from({ length: n + 1 }, (_, i) => `${x(i)},${y(at(i))}`).join(" ");
   return (
-    <Fig h={108} label={`Overnight CRW/DNR went from ${spot} to ${spot + move}`}>
+    <Fig h={108} label={`Overnight CRWDNR went from ${spot} to ${spot + move}`}>
       <line x1={52} x2={268} y1={y(spot)} y2={y(spot)} stroke={LEAVE} strokeWidth={2} strokeDasharray="4 5" />
       <polyline points={pts} fill="none" stroke={SOFT} strokeWidth={3} strokeLinejoin="round" />
       <circle cx={52} cy={y(spot)} r={6} fill={INK} /><circle cx={x(n)} cy={y(at(n))} r={7} fill={INK} stroke="#efddb0" strokeWidth={2} />

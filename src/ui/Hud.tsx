@@ -53,7 +53,7 @@ function Status() {
   const free = !useGame(isBusy);
   return (
     <div className="status">
-      {trading && <span>CRW/DNR <b>{spot}</b></span>}
+      {trading && <span>CRWDNR <b>{spot}</b></span>}
       <span><i className="coin" /><b aria-label={`You have ${gold} Crowns`}>{gold}</b></span>
       {free && <button className="help" aria-label="Open Aldwin's notebook" onClick={() => useGame.setState({ notebook: true })}>?</button>}
     </div>

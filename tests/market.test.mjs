@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EMPTY, judge, ladder, makeDay, night, profitAt, quote, trade, verdict } from "../src/game/market.ts";
+import { legs, EMPTY, judge, ladder, makeDay, night, profitAt, quote, trade, verdict } from "../src/game/market.ts";
 import { NEW_GAME, readProgress } from "../src/game/progress.ts";
 
 const buyer = { who: "merchant", kind: "one", side: "buys", amount: 2000, line: "" };
@@ -80,4 +80,9 @@ test("saves from before the currency pair lesson pick up at the wizard, and keep
   assert.deepEqual([old.gold, old.goose, old.days, old.step, old.seen], [85, true, 2, 1, ["board"]]);
   assert.equal(readProgress({ advance: true, seen: ["pairs"] }).step, 3);
   assert.equal(readProgress({ advance: true, days: 1, seen: ["pairs"] }).step, 4);
+});
+
+test("each trade has a Crown leg and a Dinar leg", () => {
+  assert.deepEqual(legs("buys", 2000, 102), { did: "sold", out: "2,000 CRW", in: "204,000 DNR" });
+  assert.deepEqual(legs("sells", 1000, 98), { did: "bought", out: "98,000 DNR", in: "1,000 CRW" });
 });

@@ -8,15 +8,15 @@ function explain({ crowns }: Book, made: number): { text: string; rows: (i: numb
   const n = fmt(crowns), owe = crowns < 0;
   return [
     { rows: () => true, text: owe
-      ? `You sold ${n} CRW you didn't have, so the vault lent it to you. You'll need to buy it back one day. Traders call that being short.`
-      : `You bought ${n} CRW, and it's sitting in the vault. You'll sell it one day. Traders call that being long.` },
+      ? `You sold ${n} CRWDNR, but you had no Crowns, so the vault lent them to you. You'll need to buy them back one day. Traders call that being short.`
+      : `You bought ${n} CRWDNR, and those Crowns are sitting in the vault. You'll sell them one day. Traders call that being long.` },
     { rows: (i) => i === 3, text: `This row is right now. Swap everything back into Crowns at spot, and you're ${made >= 0 ? "up" : "down"} ${fmt(made)} CRW.` },
     { rows: (i) => i < 3, text: owe
-      ? "If CRW/DNR goes up, buying those Crowns back costs you more. So you make less, or even lose."
-      : "If CRW/DNR goes up, the Crowns you hold are worth more. So you make more." },
+      ? "If CRWDNR goes up, buying those Crowns back costs you more. So you make less, or even lose."
+      : "If CRWDNR goes up, the Crowns you hold are worth more. So you make more." },
     { rows: (i) => i > 3, text: owe
-      ? "If CRW/DNR goes down, buying those Crowns back costs you less. So you make more."
-      : "If CRW/DNR goes down, the Crowns you hold are worth less. So you make less, or even lose." },
+      ? "If CRWDNR goes down, buying those Crowns back costs you less. So you make more."
+      : "If CRWDNR goes down, the Crowns you hold are worth less. So you make less, or even lose." },
   ];
 }
 
@@ -24,14 +24,14 @@ function explain({ crowns }: Book, made: number): { text: string; rows: (i: numb
 export function WhatIf({ book, spot, now = spot }: { book: Book; spot: number; now?: number }) {
   const { crowns } = book;
   return <Table book={book} spot={spot} now={now} focus={undefined} caption={
-    crowns === 0 ? "You're flat: no CRW held or owed." : crowns > 0 ? `You hold ${fmt(crowns)} CRW (long)` : `You owe ${fmt(crowns)} CRW (short)`} />;
+    crowns === 0 ? "You're flat: no Crowns held or owed." : crowns > 0 ? `Long ${fmt(crowns)} CRWDNR (you hold Crowns)` : `Short ${fmt(crowns)} CRWDNR (you owe Crowns)`} />;
 }
 
 function Table({ book, spot, now, focus, caption }: { book: Book; spot: number; now: number; focus?: (i: number) => boolean; caption: string }) {
   return (
     <table className="board">
       <caption>{caption}</caption>
-      <thead><tr><th scope="col">If CRW/DNR is</th><td /><th scope="col">P&L in CRW</th></tr></thead>
+      <thead><tr><th scope="col">If CRWDNR is</th><td /><th scope="col">P&L in CRW</th></tr></thead>
       <tbody><Bars rows={ladder(book, spot).map((r) => ({ name: String(r.spot), value: r.profit, now: r.spot === now }))} focus={focus} /></tbody>
     </table>
   );

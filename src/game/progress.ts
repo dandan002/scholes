@@ -7,7 +7,7 @@ export interface Progress {
   goose: boolean;
   advance: boolean;      // has Pip handed over the first coins?
   days: number;          // days traded
-  spot: number;          // CRW/DNR this morning
+  spot: number;          // CRWDNR this morning
   step: number;          // how far through the tutorial, see STEPS
   seen: string[];        // lessons already learned
 }
