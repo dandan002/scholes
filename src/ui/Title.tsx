@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { FILM } from "../game/script";
-import { Swap, TwoCoins } from "./figures";
+import { Pair, TwoCoins } from "./figures";
 import { newGame, play, showShot, useGame, watchFilm } from "../game/store";
 
 export function Title() {
@@ -18,7 +18,7 @@ export function Title() {
         <p>Name your price. Mind the guards.</p>
         {booted && (returning ? (
           <nav>
-            <button onClick={play}>Continue<small>Day {days + 1}, {gold} gold</small></button>
+            <button onClick={play}>Continue<small>Day {days + 1}, {gold} Crowns</small></button>
             <button className="quiet" onClick={watchFilm}>Watch the opening</button>
             <button className="quiet" onClick={() => (sure ? newGame() : setSure(true))}>{sure ? "Lose everything and start over?" : "Start over"}</button>
           </nav>
@@ -31,7 +31,7 @@ export function Title() {
     <div className="film">
       <div key={film} className="cut" />
       {shot.title && <h1>Scholes</h1>}
-      {shot.figure && <div key={shot.figure} className="card">{shot.figure === "coins" ? <TwoCoins /> : <Swap spot={100} />}</div>}
+      {shot.figure && <div key={shot.figure} className="card">{shot.figure === "coins" ? <TwoCoins /> : <Pair spot={100} />}</div>}
       <p key={shot.text} aria-live="polite">{shot.text}</p>
       <nav>
         <button className="quiet" onClick={skip}>Skip</button>

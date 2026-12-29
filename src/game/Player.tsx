@@ -13,8 +13,8 @@ import type { Place } from "./script";
 import { isBusy, setNear, stage, useGame } from "./store";
 
 const REACH = 1.9;                         // how close you must be to talk
-const WALK = 2.6, RUN = 5;                 // metres per second
-const RUN_CLIP_FROM = 3.7, WALK_CLIP_BELOW = 3.4;
+const WALK = 3, RUN = 7.5;                 // metres per second
+const RUN_CLIP_FROM = 4.2, WALK_CLIP_BELOW = 3.8;
 const CLIP_SPEED = { idle: 0, walk: 1.7, run: 4.4 }; // speed at which each clip's feet don't slide
 /** Indoors the camera looks down at your chest. In town it looks level, over your head, to take in the skyline. */
 const VIEW = {
@@ -75,7 +75,7 @@ export function Player({ place, entry }: { place: Place; entry: string }) {
   const [pace, setPace] = useState(WALK);  // current top speed, eased between walk and run
   const live = useRef({
     pace: WALK, swing: 0, moved: false, look: start.position.clone(), chest: EYE,
-    filming: false, eye: new THREE.Vector3(), at: new THREE.Vector3(),
+    filming: false, shiftX: 0, shiftY: 0, eye: new THREE.Vector3(), at: new THREE.Vector3(),
   });
 
   useEffect(() => {
@@ -115,15 +115,21 @@ export function Player({ place, entry }: { place: Place; entry: string }) {
       lens.fov = shot?.cut ? fov : ease(lens.fov, fov, 5, dt);
       lens.updateProjectionMatrix();
     }
+    const glide = shot?.cut ? 1 : 1 - Math.exp(-3.5 * Math.min(delta, 0.1));
+    const shiftX = shot?.shift?.x ?? 0, shiftY = shot?.shift?.y ?? 0;
+    now.shiftX += (shiftX - now.shiftX) * glide;
+    now.shiftY += (shiftY - now.shiftY) * glide;
+    const { width: w, height: h } = three.size;
+    if (Math.abs(now.shiftX) + Math.abs(now.shiftY) > 0.002) lens.setViewOffset(w, h, now.shiftX * w, now.shiftY * h, w, h);
+    else if (lens.view?.enabled) lens.clearViewOffset();
     if (shot) {
       if (!now.filming) {
         now.filming = true;
         now.eye.copy(lens.position);
         now.at.copy(now.look).setY(now.look.y + EYE);
       }
-      const k = shot.cut ? 1 : 1 - Math.exp(-3.5 * Math.min(delta, 0.1));
-      now.eye.lerp(shot.eye, k);
-      now.at.lerp(shot.at, k);
+      now.eye.lerp(shot.eye, glide);
+      now.at.lerp(shot.at, glide);
       lens.position.copy(now.eye);
       lens.lookAt(now.at);
       return;

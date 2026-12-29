@@ -1,20 +1,20 @@
 // What a player keeps between visits, and what they can spend it on.
 export interface Progress {
-  gold: number;
+  gold: number;          // your own money. It is Crowns; the name is kept so old saves still load
   owned: string[];
   hat: string | null;
   dye: string | null;
   goose: boolean;
   advance: boolean;      // has Pip handed over the first coins?
   days: number;          // days traded
-  spot: number;          // Dinar per Crown this morning
+  spot: number;          // CRWDNR this morning
   step: number;          // how far through the tutorial, see STEPS
   seen: string[];        // lessons already learned
 }
 export const NEW_GAME: Progress = {
   gold: 0, owned: [], hat: null, dye: null, goose: false, advance: false, days: 0, spot: 100, step: 0, seen: [],
 };
-export const LESSONS = ["basics", "board", "two"];
+export const LESSONS = ["pairs", "board", "two"];
 
 export type ShopId = "hatter" | "dyer" | "baker" | "bram";
 export interface Ware { id: string; name: string; price: number; about: string; kind: "hat" | "dye" | "goose" | "food"; dye?: [string, string] }
@@ -50,9 +50,12 @@ export function readProgress(raw: unknown): Progress {
   const known = new Set(Object.values(WARES).flat().map((w) => w.id));
   const owned = Array.isArray(s.owned) ? [...new Set(s.owned.filter((id): id is string => known.has(id as string)))] : [];
   const worn = (v: unknown) => (typeof v === "string" && owned.includes(v) ? v : null);
+  const seen = Array.isArray(s.seen) ? LESSONS.filter((l) => (s.seen as unknown[]).includes(l)) : [];
+  const days = num(s.days, 0), advance = s.advance === true;
+  // Which tutorial step to pick up from. Anyone who hasn't had the currency pair lesson is sent to the wizard.
+  const step = !seen.includes("pairs") ? (advance || days > 0 ? 1 : 0) : days > 0 ? 4 : 3;
   return {
     gold: num(s.gold, 0), owned, hat: worn(s.hat), dye: worn(s.dye), goose: owned.includes("goose"),
-    advance: s.advance === true, days: num(s.days, 0), spot: Math.min(160, Math.max(40, num(s.spot, 100))), step: num(s.step, 0),
-    seen: Array.isArray(s.seen) ? LESSONS.filter((l) => (s.seen as unknown[]).includes(l)) : [],
+    advance, days, spot: Math.min(160, Math.max(40, num(s.spot, 100))), step, seen,
   };
 }

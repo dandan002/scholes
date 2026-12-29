@@ -102,14 +102,7 @@ try {
   await place(page, 2.2, 1.6);
   await page.waitForTimeout(1500);
   await shot(page, "04-arrow");
-  await meet(page, "baker", 6.0, 4.6);
-  await page.waitForTimeout(1500);
-  await shot(page, "05-baker");
-  await tap(page, "Buy Cherry pie for 5 gold");
-  await tap(page, "Leave");
-  assert.deepEqual(await game(page, "(s) => [s.progress.gold, s.progress.step]"), [5, 2]);
-
-  await page.waitForTimeout(1800);
+  assert.match(await page.locator(".goal").innerText(), /Go into the Trading House/, "no shopping needed");
   await meet(page, "house_door", 0, -8.9, 0.3);
   await until(page, () => window.scholes.useGame.getState().place === "hall", null, "inside");
   await settled(page);
@@ -118,15 +111,15 @@ try {
   await listen(page);
 
   // The lesson: each page wants something done before it lets you on.
-  await meet(page, "wizard", 5.9, -1.9);
+  await meet(page, "wizard", 4.8, 0.85);          // from across his table
   const on = page.getByRole("button", { name: "Next", exact: true });
   await page.waitForTimeout(1800);
   await shot(page, "06-lesson-1");
   await on.click();
   assert.ok(await on.isDisabled(), "must answer first");
-  await tap(page, "102 Dinar");
+  await tap(page, "102 DNR");
   assert.ok(await on.isDisabled(), "wrong answers don't count");
-  await tap(page, "200 Dinar");
+  await tap(page, "200 DNR");
   await shot(page, "06-lesson-2");
   await on.click();
   await tap(page, "Tue");
@@ -134,18 +127,30 @@ try {
   await tap(page, "Thu");
   await shot(page, "06-lesson-3");
   await on.click();
-  await tap(page, /Buy a Crown from Gus/);
+  await tap(page, "Buy CRWDNR");
+  await tap(page, "And the other leg?");
+  assert.ok(await on.isDisabled(), "try selling too");
+  await tap(page, "Sell CRWDNR");
+  await tap(page, "And the other leg?");
+  await shot(page, "06-lesson-legs");
+  await on.click();
+  await tap(page, /Buy 1,000 CRWDNR from Gus/);
   await tap(page, /Sell it to Samira/);
   await shot(page, "06-lesson-4");
+  await on.click();
+  await tap(page, "200 CRW");
+  assert.ok(await on.isDisabled(), "200 CRW is wrong");
+  await tap(page, "20 CRW");
+  await shot(page, "06-lesson-5");
   await on.click();
   const ready = page.getByRole("button", { name: "I'm ready" });
   for (const [v, ok] of [[100, false], [97, false], [106, false], [102, true]]) {
     await price(page, "I'll sell at", v);
     assert.equal(await ready.isEnabled(), ok, `price ${v}`);
   }
-  await shot(page, "06-lesson-5");
+  await shot(page, "06-lesson-6");
   await ready.click();
-  assert.deepEqual(await game(page, "(s) => [s.progress.step, s.progress.seen]"), [4, ["basics"]]);
+  assert.deepEqual(await game(page, "(s) => [s.progress.step, s.progress.seen]"), [3, ["pairs"]]);
 
   // Day 1.
   await meet(page, "desk", -4.6, -1.6);
@@ -161,16 +166,20 @@ try {
   await tap(page, "Next customer");
   await phase(page, "ask");
   await price(page, "I'll sell at", 97);
-  await tap(page, /^Say/);
+  await tap(page, /^(Buy|Sell) (CRWDNR )?at/);
   await page.getByText(/giving money away/).waitFor({ timeout: LIMIT });
   await shot(page, "08-warning");
   await tap(page, "Let me change it");
   await price(page, "I'll sell at", 102);
   await page.waitForTimeout(400);
   await shot(page, "08-price");
-  await tap(page, /^Say/);
+  await tap(page, /^(Buy|Sell) (CRWDNR )?at/);
   await page.waitForTimeout(500);
   await shot(page, "08-deal");
+  await page.getByText(/204,000 DNR comes in/).waitFor({ timeout: LIMIT });
+  await tap(page, "What did we make?");
+  await page.waitForTimeout(300);
+  await shot(page, "08-made");
   await tap(page, "What does that do to my board?");
   for (let i = 0; i < 3; i++) {
     await page.waitForTimeout(350);
@@ -181,9 +190,13 @@ try {
   await tap(page, "Next customer");
   await phase(page, "ask");
   await price(page, "I'll buy at", 98);
-  await tap(page, /^Say/);
+  await tap(page, /^(Buy|Sell) (CRWDNR )?at/);
   await page.waitForTimeout(400);
+  await shot(page, "09-legs-2");
+  await tap(page, "What did we make?");
+  await page.waitForTimeout(300);
   await shot(page, "09-deal-2");
+  assert.match(await page.locator(".board").innerText(), /\+60/, "60 CRW of P&L on the board");
   await tap(page, "Close the desk");
   await page.getByRole("button", { name: "See what the Minister thinks" }).waitFor({ timeout: LIMIT });
   await page.waitForTimeout(1200);
@@ -191,8 +204,8 @@ try {
   await tap(page, "See what the Minister thinks");
   await page.waitForTimeout(2000);
   await shot(page, "11-verdict");
-  await tap(page, "Collect 80 gold");
-  assert.deepEqual(await game(page, "(s) => [s.progress.gold, s.progress.days, s.progress.spot]"), [85, 1, 102]);
+  await tap(page, "Collect 80 Crowns");
+  assert.deepEqual(await game(page, "(s) => [s.progress.gold, s.progress.days, s.progress.spot]"), [90, 1, 102]);
 
   await page.waitForTimeout(1500);
   await place(page, 0, 4.9);
@@ -203,7 +216,7 @@ try {
   await meet(page, "hatter", -6.0, -3.2);
   await page.getByText("Jester's cap").click();
   await page.waitForTimeout(1500);
-  await tap(page, "Buy Jester's cap for 80 gold");
+  await tap(page, "Buy Jester's cap for 80 Crowns");
   await tap(page, "Leave");
   await page.waitForTimeout(1800);
 
@@ -213,7 +226,7 @@ try {
   await page.waitForTimeout(800);
   await shot(page, "14-return");
   await tap(page, /Continue/);
-  assert.deepEqual(await game(page, "(s) => [s.progress.gold, s.progress.hat, s.progress.step]"), [5, "hat_jester", 6]);
+  assert.deepEqual(await game(page, "(s) => [s.progress.gold, s.progress.hat, s.progress.step]"), [10, "hat_jester", 4]);
   assert.deepEqual(errors, []);
 
   // Two rings on the joystick.
@@ -233,7 +246,7 @@ try {
   const inner = await topSpeed(async () => { await page.mouse.move(cx, cy - 30, { steps: 4 }); await page.waitForTimeout(1800); });
   const outer = await topSpeed(async () => { await page.mouse.move(cx, cy - 160, { steps: 4 }); await page.waitForTimeout(2600); });
   await page.mouse.up();
-  assert.ok(inner < 3 && outer > 3.8, `inner ring ${inner.toFixed(1)}, outer ring ${outer.toFixed(1)} m/s`);
+  assert.ok(inner < 3.4 && outer > 6, `inner ring ${inner.toFixed(1)}, outer ring ${outer.toFixed(1)} m/s`);
   await page.close();
 
   // ---- A laptop, and a very bad trader.
@@ -276,7 +289,7 @@ try {
 
   await desk.page.evaluate(() => {
     const { useGame } = window.scholes;
-    useGame.setState((s) => ({ progress: { ...s.progress, step: 5, days: 1, spot: 102, seen: ["basics", "board"], goose: true, dye: "dye_plum", hat: "hat_crown" } }));
+    useGame.setState((s) => ({ progress: { ...s.progress, step: 4, days: 1, spot: 102, seen: ["pairs", "board"], goose: true, dye: "dye_plum", hat: "hat_crown" } }));
   });
   await meet(desk.page, "house_door", 0, -8.9, 0.3);
   await until(desk.page, () => window.scholes.useGame.getState().place === "hall", null, "inside");
@@ -288,15 +301,19 @@ try {
   await tap(desk.page, "Next customer");
   await phase(desk.page, "ask");
   await price(desk.page, "I'll buy at", 100);
-  await tap(desk.page, /^Say/);
+  await tap(desk.page, /^(Buy|Sell) (CRWDNR )?at/);
   await desk.page.waitForTimeout(600);
+  await shot(desk.page, "21-desktop-legs");
+  await tap(desk.page, "What did we make?");
+  await desk.page.waitForTimeout(300);
   await shot(desk.page, "21-desktop-deal");
   await tap(desk.page, "Next customer");
   await phase(desk.page, "ask");
   await price(desk.page, "I'll sell at", 95);
-  await tap(desk.page, /^Say/);
+  await tap(desk.page, /^(Buy|Sell) (CRWDNR )?at/);
   await desk.page.getByText(/guards would hear/).waitFor({ timeout: LIMIT });
-  await tap(desk.page, "Say it anyway");
+  await tap(desk.page, "Do it anyway");
+  await tap(desk.page, "What did we make?");
   await tap(desk.page, "Next customer");
   await until(desk.page, () => window.scholes.useGame.getState().lesson === "two", null, "two-price lesson");
   await desk.page.waitForTimeout(500);
@@ -308,7 +325,8 @@ try {
     await price(desk.page, "I sell at", 103);
     await desk.page.waitForTimeout(400);
     if (!i) await shot(desk.page, "21-two-prices");
-    await tap(desk.page, /^Say/);
+    await tap(desk.page, /^(Buy|Sell) (CRWDNR )?at/);
+    await tap(desk.page, "What did we make?");
     await tap(desk.page, i ? "Close the desk" : "Next customer");
   }
   await tap(desk.page, "See what the Minister thinks");
